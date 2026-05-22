@@ -70,7 +70,11 @@ function sanitizeObject(value: unknown): unknown {
 
     for (const [key, item] of Object.entries(value)) {
       const upperKey = key.toUpperCase();
-      if (secretKeys.has(upperKey) || key.toLowerCase().includes('secret') || key.toLowerCase().includes('token')) {
+      const lowerKey = key.toLowerCase();
+      const shouldMaskByName = lowerKey !== 'secretsfile'
+        && (secretKeys.has(upperKey) || lowerKey.includes('secret') || lowerKey.includes('token'));
+
+      if (shouldMaskByName) {
         output[key] = item ? '***' : item;
         continue;
       }

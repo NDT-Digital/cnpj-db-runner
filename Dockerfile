@@ -18,6 +18,7 @@ ARG GITHUB_NPM_SCOPE=@danielarndt0
 ENV NODE_ENV=production
 ENV LOG_LEVEL=info
 ENV LOADER_BIN=cnpj-db-loader
+ENV CNPJ_DB_RUNNER_HOME=/home/runner/.cnpj-db-runner
 
 WORKDIR /app
 
@@ -41,15 +42,16 @@ RUN --mount=type=secret,id=github_token,required=false \
 
 COPY --from=build /app/dist ./dist
 COPY package.json README.md .env.example ./
+COPY docs ./docs
 
-RUN mkdir -p /data/federal-revenue /data/runner \
+RUN mkdir -p /data/federal-revenue /home/runner/.cnpj-db-runner \
   && addgroup -S runner \
   && adduser -S runner -G runner \
-  && chown -R runner:runner /app /data
+  && chown -R runner:runner /app /data /home/runner
 
 USER runner
 
-VOLUME ["/data/federal-revenue", "/data/runner"]
+VOLUME ["/data/federal-revenue", "/home/runner/.cnpj-db-runner"]
 
 ENTRYPOINT ["node", "dist/index.js"]
 CMD ["schedule"]

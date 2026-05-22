@@ -41,7 +41,7 @@
 
 ## Assinatura
 
-Quando `WEBHOOK_SECRET` estiver configurado, o corpo JSON é assinado com HMAC SHA-256.
+Quando `WEBHOOK_SECRET` estiver no `.env` ou `webhookSecret` estiver no `secrets.json`, o corpo JSON é assinado com HMAC SHA-256.
 
 Header enviado:
 

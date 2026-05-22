@@ -227,11 +227,11 @@ function getImportInputPath(config: RunnerConfig, reference?: string): string {
   if (config.import.inputDir) return config.import.inputDir;
   if (reference) return getSanitizedPath(config, reference);
 
-  throw new Error('IMPORT_INPUT_DIR is required when no reference can be resolved for this pipeline mode.');
+  throw new Error('Configure import.inputDir quando nenhuma referência puder ser resolvida para este modo de pipeline.');
 }
 
 function assertReference(mode: string, reference?: string): asserts reference is string {
   if (!reference) {
-    throw new Error(`Pipeline mode ${mode} requires a resolved Federal Revenue reference. Run a check first or set FEDERAL_REVENUE_REFERENCE_MODE=explicit.`);
+    throw new Error(`O modo de pipeline ${mode} exige uma referência da Receita Federal resolvida. Execute um check antes ou configure federalRevenue.referenceMode=explicit.`);
   }
 }
