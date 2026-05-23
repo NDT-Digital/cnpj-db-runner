@@ -9,6 +9,9 @@ O Runner não substitui o Loader. Ele agenda execuções, monta comandos, chama 
 - Node.js `>=20`
 - TypeScript
 - Docker
+- `execa` para execução segura do Loader
+- `node-cron` para agendamento
+- `zod` para validação de configuração
 - Sem UI
 - Sem Redis obrigatório
 - Sem e-mail
@@ -54,9 +57,39 @@ Use o `.env` para runtime básico e segredos. Use o `config.json` para agenda, p
 
 ## Instalação local
 
+O Runner mantém o `@danielarndt0/cnpj-db-loader` como dependência direta para facilitar testes locais.
+Como o Loader está no GitHub Packages, autentique o npm antes do primeiro `npm install`.
+
+A autenticação é local do projeto, não global no Windows:
+
+```bash
+cp .env.npm.example .env.npm
+```
+
+Edite o `.env.npm`:
+
+```env
+GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
+```
+
+Gere o `.npmrc` local do projeto:
+
+```bash
+npm run npmrc:setup
+```
+
+Depois rode:
+
 ```bash
 npm install
 npm run build
+npm run loader:version
+```
+
+O arquivo `.npmrc` gerado fica ignorado pelo Git. Para remover:
+
+```bash
+npm run npmrc:clean
 ```
 
 Criar a configuração inicial:
@@ -91,7 +124,7 @@ Como o `@danielarndt0/cnpj-db-loader` está no GitHub Packages, exporte um token
 export GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
 ```
 
-Esse token é usado apenas no build para instalar o Loader. Ele não deve ficar no `.env` de runtime.
+Esse token é usado apenas no build para instalar as dependências privadas. Ele não deve ficar no `.env` de runtime.
 
 Suba com Docker Compose:
 
@@ -183,45 +216,52 @@ docker compose run --rm cnpj-db-runner config set schedule.cron "0 3,9,15,21 * *
 
 ## Modos de pipeline
 
-| Mode | Descrição |
-| --- | --- |
-| `check_only` | Executa apenas `federal-revenue check`. |
-| `download_only` | Executa download da referência. |
-| `download_extract` | Download + extração. |
-| `download_extract_validate` | Download + extração + validação. |
-| `download_extract_validate_sanitize` | Download + extração + validação + sanitização. |
-| `load_only` | Download + preparação + `import load`. |
-| `materialize_only` | Executa `import materialize` a partir de uma pasta sanitizada. |
-| `full_import` | Executa `import` a partir de uma pasta sanitizada. |
-| `full_sync` | Executa `federal-revenue sync`. Recomendado para produção. |
+| Mode                                 | Descrição                                                      |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `check_only`                         | Executa apenas `federal-revenue check`.                        |
+| `download_only`                      | Executa download da referência.                                |
+| `download_extract`                   | Download + extração.                                           |
+| `download_extract_validate`          | Download + extração + validação.                               |
+| `download_extract_validate_sanitize` | Download + extração + validação + sanitização.                 |
+| `load_only`                          | Download + preparação + `import load`.                         |
+| `materialize_only`                   | Executa `import materialize` a partir de uma pasta sanitizada. |
+| `full_import`                        | Executa `import` a partir de uma pasta sanitizada.             |
+| `full_sync`                          | Executa `federal-revenue sync`. Recomendado para produção.     |
 
 ## Logs
 
 Os logs são emitidos em JSON por linha:
 
 ```json
-{"timestamp":"2026-05-22T18:30:00.000Z","level":"info","service":"cnpj-db-runner","event":"pipeline_started","jobId":"job_20260522_183000","message":"Pipeline iniciado."}
+{
+  "timestamp": "2026-05-22T18:30:00.000Z",
+  "level": "info",
+  "service": "cnpj-db-runner",
+  "event": "pipeline_started",
+  "jobId": "job_20260522_183000",
+  "message": "Pipeline iniciado."
+}
 ```
 
 Campos sensíveis como `POSTGRES_URL`, `WEBHOOK_SECRET` e `FEDERAL_REVENUE_SHARE_TOKEN` são mascarados nos logs e webhooks.
 
 ## GitHub Packages
 
-Por padrão, o Dockerfile instala o Loader globalmente usando:
+O Loader fica como dependência direta do projeto:
 
 ```txt
 @danielarndt0/cnpj-db-loader@2.2.0
 ```
 
-Como esse pacote fica no GitHub Packages, o build deve receber o token por BuildKit secret:
+A raiz do projeto possui `.npmrc` apontando o escopo `@danielarndt0` para o GitHub Packages, mas o token deve ficar fora do repositório.
+
+Para instalação local, use o `.npmrc` do usuário. Para Docker, passe o token por BuildKit secret:
 
 ```bash
 export GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
 
 docker build \
   --secret id=github_token,env=GITHUB_PACKAGES_TOKEN \
-  --build-arg LOADER_PACKAGE=@danielarndt0/cnpj-db-loader@2.2.0 \
-  --build-arg GITHUB_NPM_SCOPE=@danielarndt0 \
   -t cnpj-db-runner:latest .
 ```
 
@@ -230,3 +270,36 @@ Leia também:
 - [`docs/configuration.md`](docs/configuration.md)
 - [`docs/github-packages.md`](docs/github-packages.md)
 - [`docs/events-and-webhooks.md`](docs/events-and-webhooks.md)
+
+## Solução de problemas no `npm install`
+
+Se o `npm install` tentar baixar pacotes de um endereço como:
+
+```txt
+packages.applied-caas-gateway1.internal.api.openai.org
+```
+
+isso significa que o `package-lock.json` foi gerado com um registry interno do ambiente de criação. Este projeto deve usar o registry público do npm para as dependências normais do Runner:
+
+```txt
+https://registry.npmjs.org/
+```
+
+Para corrigir localmente:
+
+```bash
+npm config set registry https://registry.npmjs.org/
+rd /s /q node_modules
+del package-lock.json
+npm install
+```
+
+No PowerShell, use:
+
+```powershell
+npm config set registry https://registry.npmjs.org/
+Remove-Item -Recurse -Force node_modules, package-lock.json
+npm install
+```
+
+Se aparecer `EPERM` no Windows, feche VS Code, terminais, processos Node e containers que possam estar usando a pasta antes de remover `node_modules`.

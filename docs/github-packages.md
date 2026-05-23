@@ -1,12 +1,16 @@
 # Instalação do Loader via GitHub Packages
 
-O `LOADER_BIN` do `.env` define apenas o comando que o Runner chama em runtime.
+O projeto mantém o CNPJ DB Loader como dependência direta:
 
-A instalação do pacote `@danielarndt0/cnpj-db-loader` acontece durante o build da imagem Docker. Como o Loader está no GitHub Packages, o build precisa de um token com permissão de leitura de packages.
+```txt
+@danielarndt0/cnpj-db-loader@2.2.0
+```
+
+Isso permite testar localmente o Runner chamando o binário `cnpj-db-loader` instalado em `node_modules/.bin`.
 
 ## 1. Token necessário
 
-Crie um Personal Access Token classic no GitHub com, no mínimo:
+Crie um **Personal Access Token classic** no GitHub com, no mínimo:
 
 ```txt
 read:packages
@@ -14,41 +18,100 @@ read:packages
 
 Se o package estiver associado a um repositório privado, o token também pode precisar de acesso ao repositório correspondente.
 
-## 2. Build local com Docker Compose
+## 2. Autenticação local no escopo do projeto
 
-No terminal, exporte o token antes do build:
+Este projeto não depende do `.npmrc` global do Windows.
+
+Use o fluxo abaixo:
+
+```bash
+cp .env.npm.example .env.npm
+```
+
+Edite o `.env.npm`:
+
+```env
+GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
+```
+
+Gere o `.npmrc` local do projeto:
+
+```bash
+npm run npmrc:setup
+```
+
+Depois instale:
+
+```bash
+npm install
+npm run loader:version
+npm run build
+```
+
+O comando `npmrc:setup` cria este arquivo local:
+
+```txt
+./.npmrc
+```
+
+Esse arquivo fica ignorado pelo Git. Assim, o token permanece somente neste projeto e não vai para o repositório.
+
+Para remover a autenticação local do projeto:
+
+```bash
+npm run npmrc:clean
+```
+
+## 3. Alternativa com variável de ambiente
+
+Também é possível não criar `.env.npm` e informar a variável no terminal:
+
+Windows CMD:
+
+```bat
+set GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
+npm run npmrc:setup
+npm install
+```
+
+PowerShell:
+
+```powershell
+$env:GITHUB_PACKAGES_TOKEN="ghp_xxxxxxxxxxxxxxxxxxxx"
+npm run npmrc:setup
+npm install
+```
+
+Linux/macOS:
 
 ```bash
 export GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
+npm run npmrc:setup
+npm install
 ```
 
-Depois rode:
+## 4. Docker Compose
+
+Para Docker, o token continua entrando apenas no build, como secret:
 
 ```bash
-docker compose build
-```
-
-ou:
-
-```bash
+export GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
 docker compose up -d --build
 ```
 
-O `docker-compose.yml` passa esse token como BuildKit secret para o Dockerfile.
+O `docker-compose.yml` passa esse valor como BuildKit secret para o Dockerfile. O token não fica salvo na imagem final.
 
-## 3. Build local sem Compose
+## 5. Build Docker sem Compose
 
 ```bash
 export GITHUB_PACKAGES_TOKEN=ghp_xxxxxxxxxxxxxxxxxxxx
 
 docker build \
   --secret id=github_token,env=GITHUB_PACKAGES_TOKEN \
-  --build-arg LOADER_PACKAGE=@danielarndt0/cnpj-db-loader@2.2.0 \
-  --build-arg GITHUB_NPM_SCOPE=@danielarndt0 \
   -t cnpj-db-runner:latest .
 ```
 
-## 4. GitHub Actions
+## 6. GitHub Actions
 
 No repositório do Runner, cadastre um secret chamado:
 
@@ -58,12 +121,26 @@ GH_PACKAGES_TOKEN
 
 Valor: um PAT classic com `read:packages`.
 
-O workflow de publicação Docker usa esse secret para instalar o Loader durante o build da imagem.
+O workflow executa `npm run npmrc:setup` antes do `npm install`, usando esse secret.
 
-## 5. Por que não colocar o token no .env?
+## 7. Onde não colocar o token
 
-Porque o `.env` é carregado no container em runtime.
+Não coloque token real em arquivos versionados, como:
 
-O token do GitHub Packages só é necessário no build da imagem. Depois que o Loader foi instalado dentro da imagem, o Runner só precisa executar o binário `cnpj-db-loader`.
+```txt
+.env.example
+.env.npm.example
+.npmrc.example
+README.md
+Dockerfile
+package.json
+```
 
-Também é mais seguro usar BuildKit secret, porque o token não fica salvo em layer da imagem.
+Arquivos locais aceitos e ignorados pelo Git:
+
+```txt
+.env.npm
+.env.local
+.env
+.npmrc
+```

@@ -1,19 +1,25 @@
-export type LogLevel = 'trace' | 'debug' | 'info' | 'warning' | 'error' | 'fatal';
+export type LogLevel =
+  | "trace"
+  | "debug"
+  | "info"
+  | "warning"
+  | "error"
+  | "fatal";
 
 export type PipelineMode =
-  | 'check_only'
-  | 'download_only'
-  | 'download_extract'
-  | 'download_extract_validate'
-  | 'download_extract_validate_sanitize'
-  | 'load_only'
-  | 'materialize_only'
-  | 'full_import'
-  | 'full_sync';
+  | "check_only"
+  | "download_only"
+  | "download_extract"
+  | "download_extract_validate"
+  | "download_extract_validate_sanitize"
+  | "load_only"
+  | "materialize_only"
+  | "full_import"
+  | "full_sync";
 
-export type SyncStrategy = 'on_new_reference' | 'always';
+export type SyncStrategy = "on_new_reference" | "always";
 
-export type ReferenceMode = 'latest' | 'current' | 'explicit';
+export type ReferenceMode = "latest" | "current" | "explicit";
 
 export interface RunnerPaths {
   homeDir: string;

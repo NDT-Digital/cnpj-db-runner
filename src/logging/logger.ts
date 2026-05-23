@@ -1,4 +1,4 @@
-import type { LogLevel, RunnerConfig } from '../config/types.js';
+import type { LogLevel, RunnerConfig } from "../config/types.js";
 
 const priority: Record<LogLevel, number> = {
   trace: 10,
@@ -20,8 +20,15 @@ export interface Logger {
 
 export type LogContext = Record<string, unknown>;
 
-export function createLogger(config: Pick<RunnerConfig, 'logLevel' | 'serviceName'>): Logger {
-  function write(level: LogLevel, event: string, message: string, context: LogContext = {}): void {
+export function createLogger(
+  config: Pick<RunnerConfig, "logLevel" | "serviceName">,
+): Logger {
+  function write(
+    level: LogLevel,
+    event: string,
+    message: string,
+    context: LogContext = {},
+  ): void {
     if (priority[level] < priority[config.logLevel]) return;
 
     const payload = {
@@ -35,7 +42,7 @@ export function createLogger(config: Pick<RunnerConfig, 'logLevel' | 'serviceNam
 
     const line = `${JSON.stringify(payload)}\n`;
 
-    if (level === 'error' || level === 'fatal') {
+    if (level === "error" || level === "fatal") {
       process.stderr.write(line);
       return;
     }
@@ -44,11 +51,12 @@ export function createLogger(config: Pick<RunnerConfig, 'logLevel' | 'serviceNam
   }
 
   return {
-    trace: (event, message, context) => write('trace', event, message, context),
-    debug: (event, message, context) => write('debug', event, message, context),
-    info: (event, message, context) => write('info', event, message, context),
-    warning: (event, message, context) => write('warning', event, message, context),
-    error: (event, message, context) => write('error', event, message, context),
-    fatal: (event, message, context) => write('fatal', event, message, context),
+    trace: (event, message, context) => write("trace", event, message, context),
+    debug: (event, message, context) => write("debug", event, message, context),
+    info: (event, message, context) => write("info", event, message, context),
+    warning: (event, message, context) =>
+      write("warning", event, message, context),
+    error: (event, message, context) => write("error", event, message, context),
+    fatal: (event, message, context) => write("fatal", event, message, context),
   };
 }

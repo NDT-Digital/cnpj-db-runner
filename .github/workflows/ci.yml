@@ -2,10 +2,6 @@ name: CI
 
 on:
   push:
-    branches:
-      - main
-      - develop
-  pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -13,7 +9,7 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck and test
+    name: Typecheck, lint and build
     runs-on: ubuntu-latest
 
     steps:
@@ -26,8 +22,18 @@ jobs:
           node-version: 24
           cache: npm
 
+      - name: Configure npm auth
+        run: |
+          cat > .npmrc <<'EOF'
+          registry=https://registry.npmjs.org/
+          @danielarndt0:registry=https://npm.pkg.github.com/
+          //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+          EOF
+
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN }}
 
       - name: Run checks
         run: npm run check

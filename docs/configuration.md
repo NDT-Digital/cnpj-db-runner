@@ -26,12 +26,12 @@ E o `docker-compose.yml` monta esse diretório em:
 
 ## Papel de cada arquivo
 
-| Arquivo | Uso |
-| --- | --- |
-| `.env` | Ambiente básico e segredos de runtime. |
-| `config.json` | Agenda, pipeline, timezone, diretórios e opções operacionais. |
-| `secrets.json` | Alternativa opcional para guardar segredos fora do `.env`. |
-| `state.json` | Estado interno do Runner, como última referência processada. |
+| Arquivo        | Uso                                                           |
+| -------------- | ------------------------------------------------------------- |
+| `.env`         | Ambiente básico e segredos de runtime.                        |
+| `config.json`  | Agenda, pipeline, timezone, diretórios e opções operacionais. |
+| `secrets.json` | Alternativa opcional para guardar segredos fora do `.env`.    |
+| `state.json`   | Estado interno do Runner, como última referência processada.  |
 
 ## `.env` recomendado
 
@@ -46,7 +46,7 @@ WEBHOOK_SECRET=
 FEDERAL_REVENUE_SHARE_TOKEN=
 ```
 
-O token do GitHub Packages não entra no `.env`. Ele é usado apenas durante o build da imagem Docker.
+O token do GitHub Packages não é configuração de runtime do Runner. Para instalação local, use `.env.npm` + `npm run npmrc:setup`, que gera um `.npmrc` local do projeto ignorado pelo Git. Para Docker, use o token apenas durante o build da imagem.
 
 ## Criar a configuração inicial
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import 'dotenv/config';
-import { Command } from 'commander';
-import { loadConfig } from './config/env.js';
+import "dotenv/config";
+import { Command } from "commander";
+import { loadConfig } from "./config/env.js";
 import {
   initConfigFile,
   initSecretsFile,
@@ -14,29 +14,29 @@ import {
   setSecretValue,
   unsetConfigValue,
   unsetSecretValue,
-} from './config/files.js';
-import { buildDoctorCommand } from './loader/build-loader-command.js';
-import { executeLoaderCommand } from './loader/execute-loader-command.js';
-import { createLogger } from './logging/logger.js';
-import { PipelineRunner } from './runner/pipeline-runner.js';
-import { RunnerScheduler } from './scheduler/scheduler.js';
-import { createJobId, createRunId } from './utils/ids.js';
-import { sanitizeConfigForOutput } from './utils/mask.js';
+} from "./config/files.js";
+import { buildDoctorCommand } from "./loader/build-loader-command.js";
+import { executeLoaderCommand } from "./loader/execute-loader-command.js";
+import { createLogger } from "./logging/logger.js";
+import { PipelineRunner } from "./runner/pipeline-runner.js";
+import { RunnerScheduler } from "./scheduler/scheduler.js";
+import { createJobId, createRunId } from "./utils/ids.js";
+import { sanitizeConfigForOutput } from "./utils/mask.js";
 
 async function runSchedule(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
   const runner = new PipelineRunner(config, logger);
 
-  logger.info('runner_started', 'CNPJ DB Runner iniciado.', {
-    command: 'schedule',
+  logger.info("runner_started", "CNPJ DB Runner iniciado.", {
+    command: "schedule",
     pipelineMode: config.pipelineMode,
     scheduleEnabled: config.scheduleEnabled,
     configFile: config.configFile,
   });
 
   if (config.runOnStart) {
-    void runner.run('startup');
+    void runner.run("startup");
   }
 
   const scheduler = new RunnerScheduler(config, logger, runner);
@@ -44,14 +44,14 @@ async function runSchedule(): Promise<void> {
 
   const shutdown = (signal: NodeJS.Signals): void => {
     scheduler.stop();
-    logger.info('runner_stopped', 'CNPJ DB Runner finalizado.', {
+    logger.info("runner_stopped", "CNPJ DB Runner finalizado.", {
       signal,
     });
     process.exit(0);
   };
 
-  process.once('SIGINT', shutdown);
-  process.once('SIGTERM', shutdown);
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 }
 
 async function runOnce(): Promise<void> {
@@ -59,37 +59,44 @@ async function runOnce(): Promise<void> {
   const logger = createLogger(config);
   const runner = new PipelineRunner(config, logger);
 
-  logger.info('runner_started', 'CNPJ DB Runner iniciado.', {
-    command: 'once',
+  logger.info("runner_started", "CNPJ DB Runner iniciado.", {
+    command: "once",
     pipelineMode: config.pipelineMode,
     configFile: config.configFile,
   });
 
-  await runner.run('manual');
+  await runner.run("manual");
 }
 
 async function runDoctor(): Promise<void> {
   const config = loadConfig();
   const logger = createLogger(config);
 
-  logger.info('runner_started', 'CNPJ DB Runner iniciado.', {
-    command: 'doctor',
+  logger.info("runner_started", "CNPJ DB Runner iniciado.", {
+    command: "doctor",
     configFile: config.configFile,
   });
 
   const now = new Date();
-  const result = await executeLoaderCommand(buildDoctorCommand(config), config, logger, {
-    jobId: createJobId(now),
-    runId: createRunId(now),
-    pipelineMode: 'doctor',
-  });
+  const result = await executeLoaderCommand(
+    buildDoctorCommand(config),
+    config,
+    logger,
+    {
+      jobId: createJobId(now),
+      runId: createRunId(now),
+      pipelineMode: "doctor",
+    },
+  );
 
   process.exitCode = result.exitCode;
 }
 
 async function printConfig(): Promise<void> {
   const config = loadConfig();
-  process.stdout.write(`${JSON.stringify(sanitizeConfigForOutput(config), null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify(sanitizeConfigForOutput(config), null, 2)}\n`,
+  );
 }
 
 async function initFiles(force: boolean): Promise<void> {
@@ -104,70 +111,80 @@ async function initFiles(force: boolean): Promise<void> {
   process.stdout.write(`Arquivo de segredos: ${paths.secretsFile}\n`);
 }
 
-function describeStatus(status: 'created' | 'kept' | 'overwritten'): string {
-  if (status === 'created') return 'criada';
-  if (status === 'overwritten') return 'sobrescrita';
-  return 'mantida';
+function describeStatus(status: "created" | "kept" | "overwritten"): string {
+  if (status === "created") return "criada";
+  if (status === "overwritten") return "sobrescrita";
+  return "mantida";
 }
 
 function buildProgram(): Command {
   const program = new Command();
 
   program
-    .name('cnpj-db-runner')
-    .description('Agendador e orquestrador Docker-first para execuções do CNPJ DB Loader.')
+    .name("cnpj-db-runner")
+    .description(
+      "Agendador e orquestrador Docker-first para execuções do CNPJ DB Loader.",
+    )
     .showHelpAfterError();
 
   program
-    .command('schedule')
-    .description('Inicia o Runner em modo contínuo usando o cron configurado.')
+    .command("schedule")
+    .description("Inicia o Runner em modo contínuo usando o cron configurado.")
     .action(runSchedule);
 
   program
-    .command('once')
-    .description('Executa uma rodada manual usando a configuração atual.')
+    .command("once")
+    .description("Executa uma rodada manual usando a configuração atual.")
     .action(runOnce);
 
   program
-    .command('doctor')
-    .description('Executa o doctor do CNPJ DB Loader com a configuração atual.')
+    .command("doctor")
+    .description("Executa o doctor do CNPJ DB Loader com a configuração atual.")
     .action(runDoctor);
 
   program
-    .command('print-config')
-    .description('Mostra a configuração final carregada, com segredos mascarados.')
+    .command("print-config")
+    .description(
+      "Mostra a configuração final carregada, com segredos mascarados.",
+    )
     .action(printConfig);
 
   program
-    .command('init')
-    .description('Cria ~/.cnpj-db-runner/config.json e ~/.cnpj-db-runner/secrets.json.')
-    .option('-f, --force', 'Sobrescreve arquivos existentes.')
+    .command("init")
+    .description(
+      "Cria ~/.cnpj-db-runner/config.json e ~/.cnpj-db-runner/secrets.json.",
+    )
+    .option("-f, --force", "Sobrescreve arquivos existentes.")
     .action(async (options: { force?: boolean }) => {
       await initFiles(Boolean(options.force));
     });
 
-  const config = program.command('config').description('Gerencia o arquivo config.json do Runner.');
+  const config = program
+    .command("config")
+    .description("Gerencia o arquivo config.json do Runner.");
 
   config
-    .command('init')
-    .description('Cria somente o arquivo config.json.')
-    .option('-f, --force', 'Sobrescreve o arquivo existente.')
+    .command("init")
+    .description("Cria somente o arquivo config.json.")
+    .option("-f, --force", "Sobrescreve o arquivo existente.")
     .action(async (options: { force?: boolean }) => {
       const paths = resolveRunnerPaths();
       const status = await initConfigFile(paths, Boolean(options.force));
-      process.stdout.write(`Configuração: ${describeStatus(status)}\n${paths.configFile}\n`);
+      process.stdout.write(
+        `Configuração: ${describeStatus(status)}\n${paths.configFile}\n`,
+      );
     });
 
   config
-    .command('path')
-    .description('Mostra o caminho do arquivo config.json.')
+    .command("path")
+    .description("Mostra o caminho do arquivo config.json.")
     .action(() => {
       process.stdout.write(`${resolveRunnerPaths().configFile}\n`);
     });
 
   config
-    .command('show')
-    .description('Mostra o config.json mesclado com os valores padrão.')
+    .command("show")
+    .description("Mostra o config.json mesclado com os valores padrão.")
     .action(async () => {
       const paths = resolveRunnerPaths();
       const value = await readOperationalConfig(paths);
@@ -175,15 +192,17 @@ function buildProgram(): Command {
     });
 
   config
-    .command('keys')
-    .description('Lista as chaves configuráveis do config.json.')
+    .command("keys")
+    .description("Lista as chaves configuráveis do config.json.")
     .action(() => {
-      process.stdout.write(`${listConfigKeys().join('\n')}\n`);
+      process.stdout.write(`${listConfigKeys().join("\n")}\n`);
     });
 
   config
-    .command('set <key> <value>')
-    .description('Altera uma configuração. Ex: config set schedule.cron "0 3 * * *"')
+    .command("set <key> <value>")
+    .description(
+      'Altera uma configuração. Ex: config set schedule.cron "0 3 * * *"',
+    )
     .action(async (key: string, value: string) => {
       const paths = resolveRunnerPaths();
       await setConfigValue(paths, key, value);
@@ -191,52 +210,62 @@ function buildProgram(): Command {
     });
 
   config
-    .command('unset <key>')
-    .description('Remove uma configuração do config.json, voltando ao valor padrão.')
+    .command("unset <key>")
+    .description(
+      "Remove uma configuração do config.json, voltando ao valor padrão.",
+    )
     .action(async (key: string) => {
       const paths = resolveRunnerPaths();
       await unsetConfigValue(paths, key);
       process.stdout.write(`Configuração removida: ${key}\n`);
     });
 
-  const secrets = program.command('secrets').description('Gerencia o arquivo secrets.json opcional do Runner.');
+  const secrets = program
+    .command("secrets")
+    .description("Gerencia o arquivo secrets.json opcional do Runner.");
 
   secrets
-    .command('init')
-    .description('Cria somente o arquivo secrets.json.')
-    .option('-f, --force', 'Sobrescreve o arquivo existente.')
+    .command("init")
+    .description("Cria somente o arquivo secrets.json.")
+    .option("-f, --force", "Sobrescreve o arquivo existente.")
     .action(async (options: { force?: boolean }) => {
       const paths = resolveRunnerPaths();
       const status = await initSecretsFile(paths, Boolean(options.force));
-      process.stdout.write(`Segredos: ${describeStatus(status)}\n${paths.secretsFile}\n`);
+      process.stdout.write(
+        `Segredos: ${describeStatus(status)}\n${paths.secretsFile}\n`,
+      );
     });
 
   secrets
-    .command('path')
-    .description('Mostra o caminho do arquivo secrets.json.')
+    .command("path")
+    .description("Mostra o caminho do arquivo secrets.json.")
     .action(() => {
       process.stdout.write(`${resolveRunnerPaths().secretsFile}\n`);
     });
 
   secrets
-    .command('show')
-    .description('Mostra o secrets.json com valores mascarados.')
+    .command("show")
+    .description("Mostra o secrets.json com valores mascarados.")
     .action(async () => {
       const paths = resolveRunnerPaths();
       const value = await readSecretsConfig(paths);
-      process.stdout.write(`${JSON.stringify(sanitizeConfigForOutput(value), null, 2)}\n`);
+      process.stdout.write(
+        `${JSON.stringify(sanitizeConfigForOutput(value), null, 2)}\n`,
+      );
     });
 
   secrets
-    .command('keys')
-    .description('Lista as chaves aceitas no secrets.json.')
+    .command("keys")
+    .description("Lista as chaves aceitas no secrets.json.")
     .action(() => {
-      process.stdout.write(`${listSecretKeys().join('\n')}\n`);
+      process.stdout.write(`${listSecretKeys().join("\n")}\n`);
     });
 
   secrets
-    .command('set <key> <value>')
-    .description('Altera um segredo. Ex: secrets set postgresUrl "postgres://..."')
+    .command("set <key> <value>")
+    .description(
+      'Altera um segredo. Ex: secrets set postgresUrl "postgres://..."',
+    )
     .action(async (key: string, value: string) => {
       const paths = resolveRunnerPaths();
       await setSecretValue(paths, key, value);
@@ -244,8 +273,8 @@ function buildProgram(): Command {
     });
 
   secrets
-    .command('unset <key>')
-    .description('Remove um segredo do secrets.json.')
+    .command("unset <key>")
+    .description("Remove um segredo do secrets.json.")
     .action(async (key: string) => {
       const paths = resolveRunnerPaths();
       await unsetSecretValue(paths, key);
@@ -257,22 +286,27 @@ function buildProgram(): Command {
 
 async function main(): Promise<void> {
   const program = buildProgram();
-  const args = process.argv.length <= 2 ? [...process.argv, 'schedule'] : process.argv;
+  const args =
+    process.argv.length <= 2 ? [...process.argv, "schedule"] : process.argv;
   await program.parseAsync(args);
 }
 
 main().catch((error: unknown) => {
   const logger = createLogger({
-    logLevel: 'error',
-    serviceName: 'cnpj-db-runner',
+    logLevel: "error",
+    serviceName: "cnpj-db-runner",
   });
 
-  logger.fatal('runner_fatal_error', 'Falha fatal ao executar o CNPJ DB Runner.', {
-    error: {
-      message: error instanceof Error ? error.message : String(error),
-      stack: error instanceof Error ? error.stack : undefined,
+  logger.fatal(
+    "runner_fatal_error",
+    "Falha fatal ao executar o CNPJ DB Runner.",
+    {
+      error: {
+        message: error instanceof Error ? error.message : String(error),
+        stack: error instanceof Error ? error.stack : undefined,
+      },
     },
-  });
+  );
 
   process.exit(1);
 });
