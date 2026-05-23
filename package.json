@@ -54,7 +54,7 @@
   ],
   "author": "Daniel Arndt",
   "dependencies": {
-    "@danielarndt0/cnpj-db-loader": "^2.2.1",
+    "@danielarndt0/cnpj-db-loader": "^2.3.1",
     "commander": "^14.0.0",
     "dotenv": "^17.0.0",
     "execa": "^9.6.0",
