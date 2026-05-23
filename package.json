@@ -1,6 +1,6 @@
 {
   "name": "cnpj-db-runner",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Agendador e orquestrador Docker-first para execuções do CNPJ DB Loader.",
   "type": "module",
   "main": "./dist/index.js",
