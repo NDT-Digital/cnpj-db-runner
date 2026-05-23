@@ -1,129 +1,211 @@
-import type { LogLevel, PipelineMode, ReferenceMode, RunnerConfig, SyncStrategy } from './types.js';
-
-const pipelineModes = new Set<PipelineMode>([
-  'check_only',
-  'download_only',
-  'download_extract',
-  'download_extract_validate',
-  'download_extract_validate_sanitize',
-  'load_only',
-  'materialize_only',
-  'full_import',
-  'full_sync',
-]);
-
-const referenceModes = new Set<ReferenceMode>(['latest', 'current', 'explicit']);
-const syncStrategies = new Set<SyncStrategy>(['on_new_reference', 'always']);
-const logLevels = new Set<LogLevel>(['trace', 'debug', 'info', 'warning', 'error', 'fatal']);
+import {
+  readOperationalConfigSync,
+  readSecretsConfigSync,
+  resolveRunnerPaths,
+} from "./files.js";
+import { formatZodError, runtimeConfigSchema } from "./schema.js";
+import type {
+  LogLevel,
+  PipelineMode,
+  ReferenceMode,
+  RunnerConfig,
+  SyncStrategy,
+} from "./types.js";
+import { validateCronExpression } from "../scheduler/cron.js";
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RunnerConfig {
-  const explicitReferenceMode = readString(env, 'FEDERAL_REVENUE_REFERENCE_MODE', 'latest') as ReferenceMode;
-  const legacyCurrent = readBoolean(env, 'FEDERAL_REVENUE_CURRENT', false);
-  const referenceMode = legacyCurrent ? 'current' : explicitReferenceMode;
+  const paths = resolveRunnerPaths(env);
+  const fileConfig = readOperationalConfigSync(paths);
+  const secrets = readSecretsConfigSync(paths);
 
-  assertAllowed('RUNNER_PIPELINE_MODE', readString(env, 'RUNNER_PIPELINE_MODE', 'full_sync'), pipelineModes);
-  assertAllowed('RUNNER_SYNC_STRATEGY', readString(env, 'RUNNER_SYNC_STRATEGY', 'on_new_reference'), syncStrategies);
-  assertAllowed('FEDERAL_REVENUE_REFERENCE_MODE', referenceMode, referenceModes);
-  assertAllowed('LOG_LEVEL', readString(env, 'LOG_LEVEL', 'info'), logLevels);
-
-  const pipelineMode = readString(env, 'RUNNER_PIPELINE_MODE', 'full_sync') as PipelineMode;
+  const explicitReferenceMode = readString(
+    env,
+    "FEDERAL_REVENUE_REFERENCE_MODE",
+    fileConfig.federalRevenue.referenceMode,
+  ) as ReferenceMode;
+  const legacyCurrent = readBoolean(env, "FEDERAL_REVENUE_CURRENT", false);
+  const referenceMode = legacyCurrent ? "current" : explicitReferenceMode;
 
   const config: RunnerConfig = {
-    nodeEnv: readString(env, 'NODE_ENV', 'production'),
-    logLevel: readString(env, 'LOG_LEVEL', 'info') as LogLevel,
-    serviceName: 'cnpj-db-runner',
-    loaderBin: readString(env, 'LOADER_BIN', 'cnpj-db-loader'),
-    pipelineMode,
-    syncStrategy: readString(env, 'RUNNER_SYNC_STRATEGY', 'on_new_reference') as SyncStrategy,
-    dryRun: readBoolean(env, 'RUNNER_DRY_RUN', false),
-    timezone: readString(env, 'RUNNER_TIMEZONE', 'America/Sao_Paulo'),
-    scheduleEnabled: readBoolean(env, 'RUNNER_SCHEDULE_ENABLED', true),
-    scheduleCron: readString(env, 'RUNNER_SCHEDULE_CRON', '0 3,9,15,21 * * *'),
-    runOnStart: readBoolean(env, 'RUNNER_RUN_ON_START', false),
-    checkBeforePipeline: readBoolean(env, 'RUNNER_CHECK_BEFORE_PIPELINE', true),
-    stateDir: readString(env, 'RUNNER_STATE_DIR', '/data/runner'),
-    forwardLoaderOutput: readBoolean(env, 'RUNNER_FORWARD_LOADER_OUTPUT', false),
-    commandTimeoutMs: readInteger(env, 'RUNNER_COMMAND_TIMEOUT_MS', 0),
+    nodeEnv: readString(env, "NODE_ENV", "production"),
+    logLevel: readString(env, "LOG_LEVEL", "info") as LogLevel,
+    serviceName: "cnpj-db-runner",
+    configDir: paths.homeDir,
+    configFile: paths.configFile,
+    secretsFile: paths.secretsFile,
+    loaderBin: readString(env, "LOADER_BIN", fileConfig.loader.bin),
+    pipelineMode: readString(
+      env,
+      "RUNNER_PIPELINE_MODE",
+      fileConfig.pipelineMode,
+    ) as PipelineMode,
+    syncStrategy: readString(
+      env,
+      "RUNNER_SYNC_STRATEGY",
+      fileConfig.syncStrategy,
+    ) as SyncStrategy,
+    dryRun: readBoolean(env, "RUNNER_DRY_RUN", fileConfig.dryRun),
+    timezone: readString(env, "RUNNER_TIMEZONE", fileConfig.timezone),
+    scheduleEnabled: readBoolean(
+      env,
+      "RUNNER_SCHEDULE_ENABLED",
+      fileConfig.schedule.enabled,
+    ),
+    scheduleCron: readString(
+      env,
+      "RUNNER_SCHEDULE_CRON",
+      fileConfig.schedule.cron,
+    ),
+    runOnStart: readBoolean(
+      env,
+      "RUNNER_RUN_ON_START",
+      fileConfig.schedule.runOnStart,
+    ),
+    checkBeforePipeline: readBoolean(
+      env,
+      "RUNNER_CHECK_BEFORE_PIPELINE",
+      fileConfig.checkBeforePipeline,
+    ),
+    stateDir: readString(env, "RUNNER_STATE_DIR", fileConfig.stateDir),
+    forwardLoaderOutput: readBoolean(
+      env,
+      "RUNNER_FORWARD_LOADER_OUTPUT",
+      fileConfig.loader.forwardOutput,
+    ),
+    commandTimeoutMs: readInteger(
+      env,
+      "RUNNER_COMMAND_TIMEOUT_MS",
+      fileConfig.loader.commandTimeoutMs,
+    ),
     federalRevenue: {
       referenceMode,
-      reference: readOptionalString(env, 'FEDERAL_REVENUE_REFERENCE'),
-      outputDir: readString(env, 'FEDERAL_REVENUE_OUTPUT_DIR', '/data/federal-revenue'),
-      retries: readInteger(env, 'FEDERAL_REVENUE_RETRIES', 3),
-      overwrite: readBoolean(env, 'FEDERAL_REVENUE_OVERWRITE', false),
-      forceLock: readBoolean(env, 'FEDERAL_REVENUE_FORCE_LOCK', false),
-      baseUrl: readOptionalString(env, 'FEDERAL_REVENUE_BASE_URL'),
-      shareToken: readOptionalString(env, 'FEDERAL_REVENUE_SHARE_TOKEN'),
+      reference:
+        readOptionalString(env, "FEDERAL_REVENUE_REFERENCE") ??
+        fileConfig.federalRevenue.reference,
+      outputDir: readString(
+        env,
+        "FEDERAL_REVENUE_OUTPUT_DIR",
+        fileConfig.federalRevenue.outputDir,
+      ),
+      retries: readInteger(
+        env,
+        "FEDERAL_REVENUE_RETRIES",
+        fileConfig.federalRevenue.retries,
+      ),
+      overwrite: readBoolean(
+        env,
+        "FEDERAL_REVENUE_OVERWRITE",
+        fileConfig.federalRevenue.overwrite,
+      ),
+      forceLock: readBoolean(
+        env,
+        "FEDERAL_REVENUE_FORCE_LOCK",
+        fileConfig.federalRevenue.forceLock,
+      ),
+      baseUrl:
+        readOptionalString(env, "FEDERAL_REVENUE_BASE_URL") ??
+        fileConfig.federalRevenue.baseUrl,
+      shareToken:
+        readOptionalString(env, "FEDERAL_REVENUE_SHARE_TOKEN") ??
+        secrets.federalRevenueShareToken,
     },
     import: {
-      inputDir: readOptionalString(env, 'IMPORT_INPUT_DIR'),
-      dataset: readOptionalString(env, 'IMPORT_DATASET'),
-      loadBatchSize: readInteger(env, 'IMPORT_LOAD_BATCH_SIZE', 500),
-      materializeBatchSize: readInteger(env, 'IMPORT_MATERIALIZE_BATCH_SIZE', 50000),
-      verboseProgress: readBoolean(env, 'IMPORT_VERBOSE_PROGRESS', false),
-      postgresUrl: readOptionalString(env, 'POSTGRES_URL'),
+      inputDir:
+        readOptionalString(env, "IMPORT_INPUT_DIR") ??
+        fileConfig.import.inputDir,
+      dataset:
+        readOptionalString(env, "IMPORT_DATASET") ?? fileConfig.import.dataset,
+      loadBatchSize: readInteger(
+        env,
+        "IMPORT_LOAD_BATCH_SIZE",
+        fileConfig.import.loadBatchSize,
+      ),
+      materializeBatchSize: readInteger(
+        env,
+        "IMPORT_MATERIALIZE_BATCH_SIZE",
+        fileConfig.import.materializeBatchSize,
+      ),
+      verboseProgress: readBoolean(
+        env,
+        "IMPORT_VERBOSE_PROGRESS",
+        fileConfig.import.verboseProgress,
+      ),
+      postgresUrl:
+        readOptionalString(env, "POSTGRES_URL") ?? secrets.postgresUrl,
     },
     webhook: {
-      enabled: readBoolean(env, 'WEBHOOK_ENABLED', false),
-      url: readOptionalString(env, 'WEBHOOK_URL'),
-      secret: readOptionalString(env, 'WEBHOOK_SECRET'),
-      timeoutMs: readInteger(env, 'WEBHOOK_TIMEOUT_MS', 10000),
+      enabled: readBoolean(env, "WEBHOOK_ENABLED", fileConfig.webhook.enabled),
+      url: readOptionalString(env, "WEBHOOK_URL") ?? secrets.webhookUrl,
+      secret:
+        readOptionalString(env, "WEBHOOK_SECRET") ?? secrets.webhookSecret,
+      timeoutMs: readInteger(
+        env,
+        "WEBHOOK_TIMEOUT_MS",
+        fileConfig.webhook.timeoutMs,
+      ),
     },
   };
 
-  validateConfig(config);
+  const parsed = runtimeConfigSchema.safeParse(config);
+  if (!parsed.success) {
+    throw new Error(`Configuração inválida: ${formatZodError(parsed.error)}`);
+  }
 
-  return config;
+  if (!validateCronExpression(parsed.data.scheduleCron)) {
+    throw new Error(
+      `Configuração inválida: schedule.cron possui expressão cron inválida "${parsed.data.scheduleCron}".`,
+    );
+  }
+
+  return parsed.data;
 }
 
-function validateConfig(config: RunnerConfig): void {
-  if (config.federalRevenue.referenceMode === 'explicit' && !config.federalRevenue.reference) {
-    throw new Error('FEDERAL_REVENUE_REFERENCE is required when FEDERAL_REVENUE_REFERENCE_MODE=explicit.');
-  }
-
-  if (config.webhook.enabled && !config.webhook.url) {
-    throw new Error('WEBHOOK_URL is required when WEBHOOK_ENABLED=true.');
-  }
-
-  if (config.federalRevenue.retries < 0) {
-    throw new Error('FEDERAL_REVENUE_RETRIES must be greater than or equal to 0.');
-  }
-
-  if (config.commandTimeoutMs < 0) {
-    throw new Error('RUNNER_COMMAND_TIMEOUT_MS must be greater than or equal to 0.');
-  }
-}
-
-function assertAllowed<T extends string>(name: string, value: string, allowed: Set<T>): asserts value is T {
-  if (!allowed.has(value as T)) {
-    throw new Error(`${name} has invalid value "${value}". Allowed values: ${Array.from(allowed).join(', ')}.`);
-  }
-}
-
-function readString(env: NodeJS.ProcessEnv, name: string, fallback: string): string {
+function readString(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: string,
+): string {
   const value = env[name];
-  if (value === undefined || value.trim() === '') return fallback;
+  if (value === undefined || value.trim() === "") return fallback;
   return value.trim();
 }
 
-function readOptionalString(env: NodeJS.ProcessEnv, name: string): string | undefined {
+function readOptionalString(
+  env: NodeJS.ProcessEnv,
+  name: string,
+): string | undefined {
   const value = env[name];
-  if (value === undefined || value.trim() === '') return undefined;
+  if (value === undefined || value.trim() === "") return undefined;
   return value.trim();
 }
 
-function readBoolean(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean {
+function readBoolean(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: boolean,
+): boolean {
   const value = env[name];
-  if (value === undefined || value.trim() === '') return fallback;
-  return ['1', 'true', 'yes', 'y', 'on'].includes(value.trim().toLowerCase());
+  if (value === undefined || value.trim() === "") return fallback;
+
+  const normalized = value.trim().toLowerCase();
+  if (["1", "true", "yes", "y", "on", "sim"].includes(normalized)) return true;
+  if (["0", "false", "no", "n", "off", "nao", "não"].includes(normalized))
+    return false;
+
+  throw new Error(`${name} deve ser booleano. Use true ou false.`);
 }
 
-function readInteger(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+function readInteger(
+  env: NodeJS.ProcessEnv,
+  name: string,
+  fallback: number,
+): number {
   const value = env[name];
-  if (value === undefined || value.trim() === '') return fallback;
+  if (value === undefined || value.trim() === "") return fallback;
 
   const parsed = Number.parseInt(value.trim(), 10);
   if (Number.isNaN(parsed)) {
-    throw new Error(`${name} must be a valid integer.`);
+    throw new Error(`${name} deve ser um inteiro válido.`);
   }
 
   return parsed;

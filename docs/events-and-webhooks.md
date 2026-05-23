@@ -2,23 +2,23 @@
 
 ## Eventos principais
 
-| Evento | Quando acontece |
-| --- | --- |
-| `runner_started` | Processo iniciado. |
-| `runner_stopped` | Processo finalizado por sinal. |
-| `schedule_registered` | Schedule registrado. |
-| `scheduled_check_started` | Job agendado iniciado. |
-| `scheduled_check_finished` | Job agendado finalizado. |
-| `loader_command_started` | Comando do Loader iniciado. |
-| `loader_command_finished` | Comando do Loader terminou com exit code `0`. |
-| `loader_command_failed` | Comando do Loader terminou com exit code diferente de `0`. |
-| `new_reference_found` | Referência detectada é diferente da última processada com sucesso. |
-| `no_new_reference` | Referência detectada já foi processada. |
-| `pipeline_started` | Pipeline configurado iniciado. |
-| `pipeline_finished` | Pipeline concluído com sucesso. |
-| `pipeline_failed` | Pipeline falhou. |
-| `webhook_sent` | Webhook enviado. |
-| `webhook_failed` | Webhook falhou. |
+| Evento                     | Quando acontece                                                    |
+| -------------------------- | ------------------------------------------------------------------ |
+| `runner_started`           | Processo iniciado.                                                 |
+| `runner_stopped`           | Processo finalizado por sinal.                                     |
+| `schedule_registered`      | Schedule registrado.                                               |
+| `scheduled_check_started`  | Job agendado iniciado.                                             |
+| `scheduled_check_finished` | Job agendado finalizado.                                           |
+| `loader_command_started`   | Comando do Loader iniciado.                                        |
+| `loader_command_finished`  | Comando do Loader terminou com exit code `0`.                      |
+| `loader_command_failed`    | Comando do Loader terminou com exit code diferente de `0`.         |
+| `new_reference_found`      | Referência detectada é diferente da última processada com sucesso. |
+| `no_new_reference`         | Referência detectada já foi processada.                            |
+| `pipeline_started`         | Pipeline configurado iniciado.                                     |
+| `pipeline_finished`        | Pipeline concluído com sucesso.                                    |
+| `pipeline_failed`          | Pipeline falhou.                                                   |
+| `webhook_sent`             | Webhook enviado.                                                   |
+| `webhook_failed`           | Webhook falhou.                                                    |
 
 ## Payload de webhook
 
@@ -41,7 +41,7 @@
 
 ## Assinatura
 
-Quando `WEBHOOK_SECRET` estiver configurado, o corpo JSON é assinado com HMAC SHA-256.
+Quando `WEBHOOK_SECRET` estiver no `.env` ou `webhookSecret` estiver no `secrets.json`, o corpo JSON é assinado com HMAC SHA-256.
 
 Header enviado:
 

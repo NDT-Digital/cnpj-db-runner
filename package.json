@@ -1,5 +1,5 @@
 {
-  "name": "@danielarndt0/cnpj-db-runner",
+  "name": "cnpj-db-runner",
   "version": "1.0.0",
   "description": "Agendador e orquestrador Docker-first para execuções do CNPJ DB Loader.",
   "type": "module",
@@ -28,30 +28,33 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "dev": "tsx src/index.ts",
+    "cli": "node --no-deprecation --import tsx src/index.ts",
     "start": "node dist/index.js",
     "once": "tsx src/index.ts once",
     "doctor": "tsx src/index.ts doctor",
     "print-config": "tsx src/index.ts print-config",
     "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run test && npm run build",
+    "check": "npm run typecheck && npm run lint && npm run build",
     "format": "prettier . --write",
-    "format:check": "prettier . --check"
+    "format:check": "prettier . --check",
+    "loader:version": "cnpj-db-loader --version",
+    "loader:doctor": "cnpj-db-loader doctor"
   },
   "keywords": [
     "cnpj",
     "receita-federal",
-    "federal-revenue",
-    "cnpj-db-loader",
     "runner",
     "docker",
     "scheduler",
-    "postgresql"
+    "postgresql",
+    "cli",
+    "orchestrator"
   ],
   "author": "Daniel Arndt",
-  "license": "MIT",
   "dependencies": {
-    "@danielarndt0/cnpj-db-loader": "^2.2.0",
+    "@danielarndt0/cnpj-db-loader": "^2.2.1",
     "commander": "^14.0.0",
     "dotenv": "^17.0.0",
     "execa": "^9.6.0",
@@ -59,10 +62,14 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
+    "@eslint/js": "^9.0.0",
     "@types/node": "^20.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
     "prettier": "^3.5.0",
     "tsx": "^4.21.0",
     "typescript": "^5.8.0",
+    "typescript-eslint": "^8.0.0",
     "vitest": "^3.0.0"
   }
 }

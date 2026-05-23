@@ -1,0 +1,19 @@
+services:
+  cnpj-db-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: cnpj-db-runner:latest
+    container_name: cnpj-db-runner
+
+    restart: unless-stopped
+
+    env_file:
+      - .env.docker
+
+    volumes:
+      - ./data/federal-revenue:/data/federal-revenue
+      - ./data/runner:/home/runner/.cnpj-db-runner
+
+    command: ["schedule"]

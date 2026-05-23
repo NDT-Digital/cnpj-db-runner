@@ -69,6 +69,7 @@ web_modules/
 .env
 .env.*
 !.env.example
+!.env.npm.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache
@@ -141,3 +142,13 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+# npm/GitHub Packages local do projeto
+# O .npmrc com token real deve ficar somente local e nunca ser versionado.
+.npmrc
+.npmrc.local
+.npmrc.private
+.npmrc.token
+
+# VSCode settings
+.vscode

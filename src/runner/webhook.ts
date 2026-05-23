@@ -1,6 +1,6 @@
-import { createHmac } from 'node:crypto';
-import type { RunnerConfig } from '../config/types.js';
-import type { Logger } from '../logging/logger.js';
+import { createHmac } from "node:crypto";
+import type { RunnerConfig } from "../config/types.js";
+import type { Logger } from "../logging/logger.js";
 
 export interface WebhookPayload {
   timestamp: string;
@@ -10,7 +10,7 @@ export interface WebhookPayload {
   runId: string;
   reference?: string;
   pipelineMode: string;
-  status: 'success' | 'failure' | 'skipped';
+  status: "success" | "failure" | "skipped";
   message: string;
   details?: Record<string, unknown>;
 }
@@ -24,21 +24,25 @@ export async function sendWebhook(
 
   const body = JSON.stringify(payload);
   const headers: Record<string, string> = {
-    'content-type': 'application/json',
-    'user-agent': 'cnpj-db-runner',
-    'x-runner-event': payload.event,
+    "content-type": "application/json",
+    "user-agent": "cnpj-db-runner",
+    "x-runner-event": payload.event,
   };
 
   if (config.webhook.secret) {
-    headers['x-runner-signature'] = `sha256=${createHmac('sha256', config.webhook.secret).update(body).digest('hex')}`;
+    headers["x-runner-signature"] =
+      `sha256=${createHmac("sha256", config.webhook.secret).update(body).digest("hex")}`;
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), config.webhook.timeoutMs);
+  const timeout = setTimeout(
+    () => controller.abort(),
+    config.webhook.timeoutMs,
+  );
 
   try {
     const response = await fetch(config.webhook.url, {
-      method: 'POST',
+      method: "POST",
       headers,
       body,
       signal: controller.signal,
@@ -48,14 +52,14 @@ export async function sendWebhook(
       throw new Error(`Webhook returned HTTP ${response.status}.`);
     }
 
-    logger.info('webhook_sent', 'Webhook enviado com sucesso.', {
+    logger.info("webhook_sent", "Webhook enviado com sucesso.", {
       jobId: payload.jobId,
       runId: payload.runId,
       webhookEvent: payload.event,
       statusCode: response.status,
     });
   } catch (error) {
-    logger.error('webhook_failed', 'Falha ao enviar webhook.', {
+    logger.error("webhook_failed", "Falha ao enviar webhook.", {
       jobId: payload.jobId,
       runId: payload.runId,
       webhookEvent: payload.event,

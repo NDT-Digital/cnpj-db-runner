@@ -1,66 +1,72 @@
-import type { RunnerConfig } from '../config/types.js';
-import type { Logger } from '../logging/logger.js';
-import type { PipelineRunner } from '../runner/pipeline-runner.js';
-import { cronMatches, parseCron } from './cron.js';
-import { getMinuteKey, getZonedDateParts } from './timezone.js';
+import cron, { type ScheduledTask } from "node-cron";
+import type { RunnerConfig } from "../config/types.js";
+import type { Logger } from "../logging/logger.js";
+import type { PipelineRunner } from "../runner/pipeline-runner.js";
+import { assertValidCronExpression } from "./cron.js";
 
 export class RunnerScheduler {
-  private timer?: NodeJS.Timeout;
-  private lastRunMinuteKey?: string;
-  private readonly cron;
+  private task?: ScheduledTask;
+  private keepAliveTimer?: NodeJS.Timeout;
 
   constructor(
     private readonly config: RunnerConfig,
     private readonly logger: Logger,
     private readonly runner: PipelineRunner,
   ) {
-    this.cron = parseCron(this.config.scheduleCron);
+    assertValidCronExpression(this.config.scheduleCron);
   }
 
   start(): void {
     if (!this.config.scheduleEnabled) {
-      this.logger.warning('schedule_disabled', 'Agendamento desabilitado por configuração. Processo permanecerá ativo.', {
-        cron: this.config.scheduleCron,
-        timezone: this.config.timezone,
-      });
+      this.logger.warning(
+        "schedule_disabled",
+        "Agendamento desabilitado por configuração. Processo permanecerá ativo.",
+        {
+          cron: this.config.scheduleCron,
+          timezone: this.config.timezone,
+        },
+      );
       this.keepAlive();
       return;
     }
 
-    this.logger.info('schedule_registered', 'Agendamento registrado.', {
+    this.logger.info("schedule_registered", "Agendamento registrado.", {
       cron: this.config.scheduleCron,
       timezone: this.config.timezone,
+      scheduler: "node-cron",
     });
 
-    this.timer = setInterval(() => {
-      void this.tick();
-    }, 30_000);
-
-    void this.tick();
+    this.task = cron.schedule(
+      this.config.scheduleCron,
+      () => {
+        void this.runner.run("scheduled");
+      },
+      {
+        timezone: this.config.timezone,
+        noOverlap: true,
+      },
+    );
   }
 
   stop(): void {
-    if (this.timer) clearInterval(this.timer);
-  }
+    this.task?.stop();
+    this.task = undefined;
 
-  private async tick(): Promise<void> {
-    const now = new Date();
-    const minuteKey = getMinuteKey(now, this.config.timezone);
-
-    if (this.lastRunMinuteKey === minuteKey) return;
-
-    const parts = getZonedDateParts(now, this.config.timezone);
-    if (!cronMatches(this.cron, parts)) return;
-
-    this.lastRunMinuteKey = minuteKey;
-    await this.runner.run('scheduled');
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = undefined;
+    }
   }
 
   private keepAlive(): void {
-    this.timer = setInterval(() => {
-      this.logger.debug('runner_keepalive', 'Runner ativo aguardando sinal de encerramento.', {
-        scheduleEnabled: this.config.scheduleEnabled,
-      });
+    this.keepAliveTimer = setInterval(() => {
+      this.logger.debug(
+        "runner_keepalive",
+        "Runner ativo aguardando sinal de encerramento.",
+        {
+          scheduleEnabled: this.config.scheduleEnabled,
+        },
+      );
     }, 300_000);
   }
 }
