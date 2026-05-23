@@ -3,8 +3,6 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      secrets:
-        - npmrc
 
     image: cnpj-db-runner:latest
     container_name: cnpj-db-runner
@@ -19,7 +17,3 @@ services:
       - ./data/runner:/home/runner/.cnpj-db-runner
 
     command: ["schedule"]
-
-secrets:
-  npmrc:
-    file: ./.npmrc
