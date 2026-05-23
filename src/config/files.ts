@@ -21,6 +21,7 @@ const configValueTypes = {
   syncStrategy: "string",
   dryRun: "boolean",
   timezone: "string",
+  "output.logFormat": "string",
   "schedule.enabled": "boolean",
   "schedule.cron": "string",
   "schedule.runOnStart": "boolean",
@@ -84,6 +85,9 @@ export function createDefaultOperationalConfig(
     syncStrategy: "on_new_reference",
     dryRun: false,
     timezone: "America/Sao_Paulo",
+    output: {
+      logFormat: "json",
+    },
     schedule: {
       enabled: true,
       cron: "0 3,9,15,21 * * *",

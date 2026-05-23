@@ -1,6 +1,6 @@
-# Começando com o CNPJ DB Runner
+# Primeiros passos
 
-Este guia mostra o caminho mínimo para instalar, configurar e executar o Runner localmente ou via Docker.
+Este guia mostra o caminho mínimo para instalar, configurar e executar o CNPJ DB Runner.
 
 ## 1. Instalar dependências
 
@@ -8,148 +8,106 @@ Este guia mostra o caminho mínimo para instalar, configurar e executar o Runner
 npm install
 ```
 
-Verifique se o Loader instalado como dependência está acessível:
+Validar o projeto:
+
+```bash
+npm run check
+```
+
+Verificar o CNPJ DB Loader instalado pelo Runner:
 
 ```bash
 npm run loader:version
 ```
 
-## 2. Criar configuração inicial
+## 2. Criar arquivos de configuração
 
 ```bash
 npm run cli -- init
 ```
 
-Arquivos criados:
+Por padrão, os arquivos são criados em:
 
-| Arquivo | Função |
-| --- | --- |
-| `~/.cnpj-db-runner/config.json` | Configuração operacional. |
-| `~/.cnpj-db-runner/secrets.json` | Segredos opcionais. |
-
-O comando não sobrescreve arquivos existentes. Para recriar:
-
-```bash
-npm run cli -- init --force
+```txt
+~/.cnpj-db-runner/config.json
+~/.cnpj-db-runner/secrets.json
+~/.cnpj-db-runner/state.json
 ```
 
-## 3. Configurar PostgreSQL
+No Docker, o diretório padrão é:
 
-Opção recomendada em ambiente local:
+```txt
+/home/runner/.cnpj-db-runner
+```
+
+## 3. Configurar banco de dados
+
+Opção via arquivo de segredos:
 
 ```bash
 npm run cli -- secrets set postgresUrl "postgres://postgres:postgres@localhost:5432/cnpj"
 ```
 
-Também pode usar `.env`:
+Opção via `.env`:
 
 ```env
 POSTGRES_URL=postgres://postgres:postgres@localhost:5432/cnpj
 ```
 
-No Docker, normalmente o host é o nome do serviço do PostgreSQL:
+No Docker, normalmente o host será o nome do serviço do PostgreSQL:
 
 ```env
 POSTGRES_URL=postgres://postgres:postgres@postgres:5432/cnpj
 ```
 
-## 4. Verificar configuração final
+## 4. Escolher pipeline
+
+Para executar apenas verificação:
 
 ```bash
-npm run cli -- print-config
+npm run cli -- config set pipelineMode check_only
 ```
 
-Esse comando mostra a configuração carregada depois da mesclagem entre padrões, arquivos e variáveis de ambiente. Segredos são mascarados.
-
-## 5. Rodar o doctor
+Para executar fluxo completo:
 
 ```bash
-npm run cli -- doctor
+npm run cli -- config set pipelineMode full_sync
 ```
 
-O `doctor` do Runner chama o `cnpj-db-loader doctor` com os caminhos e URL de banco resolvidos pela configuração atual.
+## 5. Escolher formato de log
 
-## 6. Testar sem executar comandos reais
-
-Ative o dry-run:
+Produção/Docker:
 
 ```bash
-npm run cli -- config set dryRun true
+npm run cli -- config set output.logFormat json
 ```
 
-Execute uma rodada:
+Terminal local:
 
 ```bash
-npm run cli -- once
+npm run cli -- config set output.logFormat pretty
 ```
 
-Desative depois:
-
-```bash
-npm run cli -- config set dryRun false
-```
-
-## 7. Rodar uma execução manual
+## 6. Executar uma rodada manual
 
 ```bash
 npm run cli -- once
 ```
 
-Esse comando executa uma rodada completa conforme `pipelineMode`, `syncStrategy` e demais configurações.
+Com override pontual de pipeline e log:
 
-## 8. Rodar em modo agendado
+```bash
+npm run cli -- once --pipeline-mode check_only --log-format pretty
+```
+
+## 7. Executar agendado
 
 ```bash
 npm run cli -- schedule
 ```
 
-Por padrão, o cron inicial é:
-
-```txt
-0 3,9,15,21 * * *
-```
-
-## 9. Fluxo mínimo com Docker
-
-Crie `.env.docker`:
-
-```env
-NODE_ENV=production
-LOG_LEVEL=info
-LOADER_BIN=cnpj-db-loader
-POSTGRES_URL=postgres://postgres:postgres@postgres:5432/cnpj
-WEBHOOK_URL=
-WEBHOOK_SECRET=
-FEDERAL_REVENUE_SHARE_TOKEN=
-```
-
-Suba o container:
+No Docker:
 
 ```bash
 docker compose up -d --build
 ```
-
-Crie a configuração dentro do volume:
-
-```bash
-docker compose run --rm cnpj-db-runner init
-```
-
-Execute uma rodada manual:
-
-```bash
-docker compose run --rm cnpj-db-runner once
-```
-
-Acompanhe logs:
-
-```bash
-docker compose logs -f cnpj-db-runner
-```
-
-## Próximos passos
-
-- Ajustar agenda: [`configuration.md`](configuration.md)
-- Entender comandos: [`commands.md`](commands.md)
-- Escolher modo de pipeline: [`pipelines.md`](pipelines.md)
-- Operar em Docker: [`docker.md`](docker.md)

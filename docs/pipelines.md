@@ -1,173 +1,59 @@
-# Modos de pipeline
+# Pipelines
 
-O `pipelineMode` define quais comandos do CNPJ DB Loader serão executados pelo Runner.
+No Runner, `pipelineMode` define qual fluxo do CNPJ DB Loader será executado.
 
-Configurar modo:
+A arquitetura atual executa **uma pipeline por vez por instância do Runner**. Isso evita conflitos em arquivos locais, manifesto, locks e importação no PostgreSQL.
 
-```bash
-npm run cli -- config set pipelineMode full_sync
-```
+## Modos disponíveis
 
-## Tabela de modos
+| Modo                                 | O que faz                                      | Uso recomendado                                         |
+| ------------------------------------ | ---------------------------------------------- | ------------------------------------------------------- |
+| `check_only`                         | Executa apenas `federal-revenue check`.        | Testes, verificação de referência e health operacional. |
+| `download_only`                      | Executa download da referência.                | Preparar ZIPs sem importar.                             |
+| `download_extract`                   | Download + extração.                           | Preparação parcial.                                     |
+| `download_extract_validate`          | Download + extração + validação.               | Conferência de dataset.                                 |
+| `download_extract_validate_sanitize` | Download + extração + validação + sanitização. | Preparar pasta sanitizada.                              |
+| `load_only`                          | Executa preparação e `import load`.            | Carga parcial sem materialização final completa.        |
+| `materialize_only`                   | Executa `import materialize`.                  | Retomar materialização a partir de dados carregados.    |
+| `full_import`                        | Executa `import` a partir de pasta preparada.  | Importar dataset já sanitizado.                         |
+| `full_sync`                          | Executa `federal-revenue sync`.                | Produção e rotina completa.                             |
 
-| Mode | Comandos gerados | Quando usar |
-| --- | --- | --- |
-| `check_only` | `federal-revenue check` | Apenas consultar referência disponível. |
-| `download_only` | `federal-revenue download` | Baixar ZIPs sem extrair/importar. |
-| `download_extract` | `download` + `extract` | Baixar e preparar arquivos extraídos. |
-| `download_extract_validate` | `download` + `extract` + `validate` | Baixar, extrair e validar estrutura. |
-| `download_extract_validate_sanitize` | `download` + `extract` + `validate` + `sanitize` | Preparar dataset sanitizado sem importar. |
-| `load_only` | `download` + `extract` + `validate` + `sanitize` + `import load` | Carregar staging/final sem materialização completa. |
-| `materialize_only` | `import materialize` | Materializar a partir de pasta já preparada. |
-| `full_import` | `import` | Importar a partir de pasta já sanitizada/preparada. |
-| `full_sync` | `federal-revenue sync` | Fluxo completo. Recomendado para produção. |
-
-## Modo recomendado para produção
+## Configurar pipeline padrão
 
 ```bash
 npm run cli -- config set pipelineMode full_sync
 ```
 
-Esse modo chama:
+## Executar pipeline pontual sem alterar config
 
 ```bash
-cnpj-db-loader federal-revenue sync --output /data/federal-revenue --retries 3 --db-url "***" -f
+npm run cli -- once --pipeline-mode check_only
 ```
 
-O Loader executa o fluxo completo:
+## Estratégias de sincronização
 
-```txt
-check -> download -> extract -> validate -> sanitize -> import
-```
+| Estratégia         | Descrição                                                                      |
+| ------------------ | ------------------------------------------------------------------------------ |
+| `on_new_reference` | Executa pipeline somente se a referência ainda não foi processada com sucesso. |
+| `always`           | Executa pipeline em toda rodada, mesmo com referência já processada.           |
 
-## Estratégia de sincronização
-
-A estratégia é definida por `syncStrategy`.
-
-| Strategy | Comportamento |
-| --- | --- |
-| `on_new_reference` | Só executa pipeline se a referência detectada ainda não tiver sido processada com sucesso. |
-| `always` | Executa pipeline em todo disparo, mesmo que a referência já tenha sido processada. |
-
-Exemplos:
+Configurar:
 
 ```bash
 npm run cli -- config set syncStrategy on_new_reference
 npm run cli -- config set syncStrategy always
 ```
 
-## Resolução de referência
+## Paralelismo
 
-O Runner usa `federalRevenue.referenceMode`.
+O Runner bloqueia uma segunda execução enquanto já existe job em andamento na mesma instância.
 
-| Mode | Como vira argumento do Loader |
-| --- | --- |
-| `latest` | Não passa referência nem `--current`; o Loader usa a última publicada. |
-| `current` | Passa `--current`. |
-| `explicit` | Passa a referência configurada em `federalRevenue.reference`. |
-
-Exemplos:
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode latest
-```
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode current
-```
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode explicit
-npm run cli -- config set federalRevenue.reference 2026-05
-```
-
-## `checkBeforePipeline`
-
-Quando `checkBeforePipeline=true`, o Runner executa `federal-revenue check` antes do pipeline.
-
-Isso permite:
-
-- detectar a referência disponível;
-- atualizar `lastCheckedReference` no estado;
-- pular execução quando `syncStrategy=on_new_reference` e a referência já foi processada.
-
-Configurar:
-
-```bash
-npm run cli -- config set checkBeforePipeline true
-```
-
-## Estado do Runner
-
-O Runner mantém estado em:
+Para cenários avançados com múltiplas instâncias, use diretórios e configurações separados:
 
 ```txt
-~/.cnpj-db-runner/state.json
+CNPJ_DB_RUNNER_HOME diferente
+federalRevenue.outputDir diferente
+stateDir diferente
 ```
 
-Campos principais:
-
-| Campo | Descrição |
-| --- | --- |
-| `lastCheckedReference` | Última referência detectada no check. |
-| `lastCheckedAt` | Data/hora do último check. |
-| `lastSuccessfulReference` | Última referência processada com sucesso. |
-| `lastSuccessfulPipelineAt` | Data/hora do último pipeline bem-sucedido. |
-| `lastRunId` | ID da última execução bem-sucedida. |
-
-Não edite manualmente em operação normal.
-
-## Modos que exigem referência
-
-Os modos abaixo precisam de uma referência resolvida para montar caminhos como `/data/federal-revenue/2026-05/extracted`:
-
-- `download_extract`
-- `download_extract_validate`
-- `download_extract_validate_sanitize`
-- `load_only`
-
-Use uma destas abordagens:
-
-```bash
-npm run cli -- config set checkBeforePipeline true
-```
-
-ou:
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode explicit
-npm run cli -- config set federalRevenue.reference 2026-05
-```
-
-## `materialize_only` e `full_import`
-
-Esses modos podem usar `import.inputDir`.
-
-Exemplo:
-
-```bash
-npm run cli -- config set pipelineMode full_import
-npm run cli -- config set import.inputDir /data/federal-revenue/2026-05/sanitized
-npm run cli -- once
-```
-
-Materializar apenas:
-
-```bash
-npm run cli -- config set pipelineMode materialize_only
-npm run cli -- config set import.inputDir /data/federal-revenue/2026-05/sanitized
-npm run cli -- once
-```
-
-## Processar apenas um dataset
-
-```bash
-npm run cli -- config set import.dataset companies
-npm run cli -- once
-```
-
-Para remover o filtro:
-
-```bash
-npm run cli -- config unset import.dataset
-```
+Não é recomendado rodar dois `full_sync` simultâneos no mesmo output/banco.

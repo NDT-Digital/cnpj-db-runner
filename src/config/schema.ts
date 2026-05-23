@@ -22,6 +22,7 @@ export const pipelineModeSchema = z.enum([
 ]);
 
 export const syncStrategySchema = z.enum(["on_new_reference", "always"]);
+export const logFormatSchema = z.enum(["json", "pretty"]);
 export const referenceModeSchema = z.enum(["latest", "current", "explicit"]);
 
 const optionalTrimmedStringSchema = z
@@ -36,6 +37,9 @@ export const operationalConfigSchema = z.object({
   syncStrategy: syncStrategySchema,
   dryRun: z.boolean(),
   timezone: z.string().trim().min(1),
+  output: z.object({
+    logFormat: logFormatSchema,
+  }),
   schedule: z.object({
     enabled: z.boolean(),
     cron: z.string().trim().min(1),
@@ -83,6 +87,7 @@ export const runtimeConfigSchema = z
     nodeEnv: z.string().trim().min(1),
     logLevel: logLevelSchema,
     serviceName: z.string().trim().min(1),
+    logFormat: logFormatSchema,
     configDir: z.string().trim().min(1),
     configFile: z.string().trim().min(1),
     secretsFile: z.string().trim().min(1),

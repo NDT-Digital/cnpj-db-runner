@@ -2,6 +2,7 @@
 import "dotenv/config";
 import { Command } from "commander";
 import { loadConfig } from "./config/env.js";
+import { logFormatSchema, pipelineModeSchema } from "./config/schema.js";
 import {
   initConfigFile,
   initSecretsFile,
@@ -22,9 +23,18 @@ import { PipelineRunner } from "./runner/pipeline-runner.js";
 import { RunnerScheduler } from "./scheduler/scheduler.js";
 import { createJobId, createRunId } from "./utils/ids.js";
 import { sanitizeConfigForOutput } from "./utils/mask.js";
+import type { LogFormat, PipelineMode, RunnerConfig } from "./config/types.js";
 
-async function runSchedule(): Promise<void> {
-  const config = loadConfig();
+interface LogFormatOption {
+  logFormat?: string;
+}
+
+interface RunOnceOptions extends LogFormatOption {
+  pipelineMode?: string;
+}
+
+async function runSchedule(options: LogFormatOption = {}): Promise<void> {
+  const config = applyLogFormatOverride(loadConfig(), options);
   const logger = createLogger(config);
   const runner = new PipelineRunner(config, logger);
 
@@ -54,8 +64,8 @@ async function runSchedule(): Promise<void> {
   process.once("SIGTERM", shutdown);
 }
 
-async function runOnce(): Promise<void> {
-  const config = loadConfig();
+async function runOnce(options: RunOnceOptions = {}): Promise<void> {
+  const config = applyRunOnceOverrides(loadConfig(), options);
   const logger = createLogger(config);
   const runner = new PipelineRunner(config, logger);
 
@@ -68,8 +78,8 @@ async function runOnce(): Promise<void> {
   await runner.run("manual");
 }
 
-async function runDoctor(): Promise<void> {
-  const config = loadConfig();
+async function runDoctor(options: LogFormatOption = {}): Promise<void> {
+  const config = applyLogFormatOverride(loadConfig(), options);
   const logger = createLogger(config);
 
   logger.info("runner_started", "CNPJ DB Runner iniciado.", {
@@ -117,6 +127,50 @@ function describeStatus(status: "created" | "kept" | "overwritten"): string {
   return "mantida";
 }
 
+function applyLogFormatOverride(
+  config: RunnerConfig,
+  options: LogFormatOption,
+): RunnerConfig {
+  if (!options.logFormat) return config;
+
+  return {
+    ...config,
+    logFormat: parseLogFormatOption(options.logFormat),
+  };
+}
+
+function applyRunOnceOverrides(
+  config: RunnerConfig,
+  options: RunOnceOptions,
+): RunnerConfig {
+  return {
+    ...applyLogFormatOverride(config, options),
+    pipelineMode: options.pipelineMode
+      ? parsePipelineModeOption(options.pipelineMode)
+      : config.pipelineMode,
+  };
+}
+
+function parseLogFormatOption(value: string): LogFormat {
+  const parsed = logFormatSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(`Formato de log inválido "${value}". Use json ou pretty.`);
+  }
+
+  return parsed.data;
+}
+
+function parsePipelineModeOption(value: string): PipelineMode {
+  const parsed = pipelineModeSchema.safeParse(value);
+  if (!parsed.success) {
+    throw new Error(
+      `Pipeline inválida "${value}". Use uma das opções: ${pipelineModeSchema.options.join(", ")}.`,
+    );
+  }
+
+  return parsed.data;
+}
+
 function buildProgram(): Command {
   const program = new Command();
 
@@ -130,16 +184,32 @@ function buildProgram(): Command {
   program
     .command("schedule")
     .description("Inicia o Runner em modo contínuo usando o cron configurado.")
+    .option(
+      "--log-format <format>",
+      "Sobrescreve o formato de log desta execução: json ou pretty.",
+    )
     .action(runSchedule);
 
   program
     .command("once")
     .description("Executa uma rodada manual usando a configuração atual.")
+    .option(
+      "--log-format <format>",
+      "Sobrescreve o formato de log desta execução: json ou pretty.",
+    )
+    .option(
+      "-p, --pipeline-mode <mode>",
+      "Sobrescreve o pipelineMode apenas para esta execução.",
+    )
     .action(runOnce);
 
   program
     .command("doctor")
     .description("Executa o doctor do CNPJ DB Loader com a configuração atual.")
+    .option(
+      "--log-format <format>",
+      "Sobrescreve o formato de log desta execução: json ou pretty.",
+    )
     .action(runDoctor);
 
   program
@@ -284,6 +354,12 @@ function buildProgram(): Command {
   return program;
 }
 
+function parseSafeLogFormat(value: string | undefined): LogFormat {
+  if (!value) return "json";
+  const parsed = logFormatSchema.safeParse(value);
+  return parsed.success ? parsed.data : "json";
+}
+
 async function main(): Promise<void> {
   const program = buildProgram();
   const args =
@@ -295,6 +371,7 @@ main().catch((error: unknown) => {
   const logger = createLogger({
     logLevel: "error",
     serviceName: "cnpj-db-runner",
+    logFormat: parseSafeLogFormat(process.env.LOG_FORMAT),
   });
 
   logger.fatal(

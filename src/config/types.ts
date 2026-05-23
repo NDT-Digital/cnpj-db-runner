@@ -19,6 +19,8 @@ export type PipelineMode =
 
 export type SyncStrategy = "on_new_reference" | "always";
 
+export type LogFormat = "json" | "pretty";
+
 export type ReferenceMode = "latest" | "current" | "explicit";
 
 export interface RunnerPaths {
@@ -33,6 +35,9 @@ export interface RunnerOperationalConfig {
   syncStrategy: SyncStrategy;
   dryRun: boolean;
   timezone: string;
+  output: {
+    logFormat: LogFormat;
+  };
   schedule: {
     enabled: boolean;
     cron: string;
@@ -79,6 +84,7 @@ export interface RunnerConfig {
   nodeEnv: string;
   logLevel: LogLevel;
   serviceName: string;
+  logFormat: LogFormat;
   configDir: string;
   configFile: string;
   secretsFile: string;

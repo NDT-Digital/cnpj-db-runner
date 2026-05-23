@@ -5,6 +5,7 @@ import {
 } from "./files.js";
 import { formatZodError, runtimeConfigSchema } from "./schema.js";
 import type {
+  LogFormat,
   LogLevel,
   PipelineMode,
   ReferenceMode,
@@ -30,6 +31,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RunnerConfig {
     nodeEnv: readString(env, "NODE_ENV", "production"),
     logLevel: readString(env, "LOG_LEVEL", "info") as LogLevel,
     serviceName: "cnpj-db-runner",
+    logFormat: readString(
+      env,
+      "LOG_FORMAT",
+      readString(env, "RUNNER_LOG_FORMAT", fileConfig.output.logFormat),
+    ) as LogFormat,
     configDir: paths.homeDir,
     configFile: paths.configFile,
     secretsFile: paths.secretsFile,
