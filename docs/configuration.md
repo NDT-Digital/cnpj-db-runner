@@ -1,10 +1,10 @@
-# Configuração do CNPJ DB Runner
+# Configuração
 
-A partir desta versão, o `.env` fica pequeno. Ele deve guardar apenas runtime básico e segredos. A configuração operacional do Runner fica em arquivo persistente.
+O CNPJ DB Runner foi desenhado para manter o `.env` pequeno. As opções operacionais ficam em arquivo persistente, e segredos ficam em `.env` ou `secrets.json`.
 
-## Onde ficam os arquivos
+## Arquivos usados
 
-Por padrão, o Runner usa:
+Por padrão:
 
 ```txt
 ~/.cnpj-db-runner/config.json
@@ -12,212 +12,148 @@ Por padrão, o Runner usa:
 ~/.cnpj-db-runner/state.json
 ```
 
-No Docker, o projeto define:
+No Docker:
 
 ```txt
-/home/runner/.cnpj-db-runner
+/home/runner/.cnpj-db-runner/config.json
+/home/runner/.cnpj-db-runner/secrets.json
+/home/runner/.cnpj-db-runner/state.json
 ```
 
-E o `docker-compose.yml` monta esse diretório em:
+Volume recomendado:
 
-```txt
-./data/runner:/home/runner/.cnpj-db-runner
+```yaml
+volumes:
+  - ./data/runner:/home/runner/.cnpj-db-runner
 ```
 
 ## Papel de cada arquivo
 
-| Arquivo        | Uso                                                           |
-| -------------- | ------------------------------------------------------------- |
-| `.env`         | Ambiente básico e segredos de runtime.                        |
-| `config.json`  | Agenda, pipeline, timezone, diretórios e opções operacionais. |
-| `secrets.json` | Alternativa opcional para guardar segredos fora do `.env`.    |
-| `state.json`   | Estado interno do Runner, como última referência processada.  |
+| Arquivo | Uso |
+| --- | --- |
+| `.env` / `.env.docker` | Runtime básico e segredos de ambiente. |
+| `config.json` | Agenda, pipeline, timezone, diretórios e opções operacionais. |
+| `secrets.json` | Segredos opcionais persistidos localmente. |
+| `state.json` | Estado interno do Runner. Não editar manualmente. |
 
-## `.env` recomendado
+## Prioridade de configuração
+
+A configuração final é montada assim:
+
+```txt
+padrões internos
++ config.json
++ secrets.json
++ variáveis de ambiente
+```
+
+Na prática:
+
+| Tipo | Prioridade |
+| --- | --- |
+| Operacional | `ENV` > `config.json` > padrão interno |
+| Segredos | `ENV` > `secrets.json` > vazio |
+
+Exemplo: se `RUNNER_PIPELINE_MODE` existir no ambiente, ele vence `pipelineMode` do `config.json`.
+
+## Variáveis de ambiente recomendadas
+
+O `.env` ou `.env.docker` deve ser pequeno:
 
 ```env
 NODE_ENV=production
 LOG_LEVEL=info
 LOADER_BIN=cnpj-db-loader
-
 POSTGRES_URL=postgres://postgres:postgres@postgres:5432/cnpj
 WEBHOOK_URL=
 WEBHOOK_SECRET=
 FEDERAL_REVENUE_SHARE_TOKEN=
 ```
 
-O token do GitHub Packages não é configuração de runtime do Runner. Para instalação local, use `.env.npm` + `npm run npmrc:setup`, que gera um `.npmrc` local do projeto ignorado pelo Git. Para Docker, use o token apenas durante o build da imagem.
+Use variáveis de ambiente para:
 
-## Criar a configuração inicial
+- ambiente básico (`NODE_ENV`, `LOG_LEVEL`);
+- caminho do binário (`LOADER_BIN`), se necessário;
+- segredos (`POSTGRES_URL`, `WEBHOOK_SECRET`, tokens).
 
-Local:
+Evite colocar no `.env`:
 
-```bash
-cnpj-db-runner init
-```
+- cron;
+- modo de pipeline;
+- retries;
+- diretórios;
+- flags operacionais.
 
-Docker Compose:
+Esses valores devem ficar no `config.json`.
 
-```bash
-docker compose run --rm cnpj-db-runner init
-```
+## Caminhos customizados
 
-Esse comando cria:
+| Variável | Descrição |
+| --- | --- |
+| `CNPJ_DB_RUNNER_HOME` | Diretório base do Runner. |
+| `RUNNER_CONFIG_DIR` | Alias legado para diretório base. |
+| `CNPJ_DB_RUNNER_CONFIG_FILE` | Caminho completo do `config.json`. |
+| `CNPJ_DB_RUNNER_SECRETS_FILE` | Caminho completo do `secrets.json`. |
 
-```txt
-config.json
-secrets.json
-```
-
-Sem sobrescrever arquivos existentes.
-
-Para recriar os arquivos:
-
-```bash
-cnpj-db-runner init --force
-```
-
-## Ver caminhos usados pelo Runner
+Exemplo:
 
 ```bash
-cnpj-db-runner config path
-cnpj-db-runner secrets path
+CNPJ_DB_RUNNER_HOME=/opt/cnpj-db-runner cnpj-db-runner print-config
 ```
 
-No Docker:
+## Chaves operacionais
+
+Use `config keys` para listar no terminal:
 
 ```bash
-docker compose run --rm cnpj-db-runner config path
-docker compose run --rm cnpj-db-runner secrets path
+npm run cli -- config keys
 ```
 
-## Ver configuração final
+| Chave | Tipo | Padrão | Descrição |
+| --- | --- | --- | --- |
+| `pipelineMode` | string | `full_sync` | Define o nível do pipeline. |
+| `syncStrategy` | string | `on_new_reference` | Decide quando executar pipeline. |
+| `dryRun` | boolean | `false` | Monta/loga comandos sem executá-los. |
+| `timezone` | string | `America/Sao_Paulo` | Timezone do cron. |
+| `schedule.enabled` | boolean | `true` | Habilita agenda. |
+| `schedule.cron` | string | `0 3,9,15,21 * * *` | Expressão cron. |
+| `schedule.runOnStart` | boolean | `false` | Executa ao iniciar o processo. |
+| `checkBeforePipeline` | boolean | `true` | Executa `federal-revenue check` antes do pipeline. |
+| `stateDir` | string | home do Runner | Diretório do `state.json`. |
+| `loader.bin` | string | `cnpj-db-loader` | Binário chamado pelo Runner. |
+| `loader.forwardOutput` | boolean | `false` | Encaminha stdout/stderr do Loader para logs debug. |
+| `loader.commandTimeoutMs` | integer | `0` | Timeout por comando. `0` desabilita. |
+| `federalRevenue.referenceMode` | string | `latest` | `latest`, `current` ou `explicit`. |
+| `federalRevenue.reference` | string opcional | vazio | Referência `YYYY-MM` quando modo é `explicit`. |
+| `federalRevenue.outputDir` | string | `/data/federal-revenue` | Diretório base dos dados da Receita. |
+| `federalRevenue.retries` | integer | `3` | Tentativas de download por arquivo. |
+| `federalRevenue.overwrite` | boolean | `false` | Rebaixa arquivos já concluídos. |
+| `federalRevenue.forceLock` | boolean | `false` | Passa `--force-lock` no `sync`. Usar com cuidado. |
+| `federalRevenue.baseUrl` | string opcional | vazio | Sobrescreve URL base da Receita. |
+| `import.inputDir` | string opcional | vazio | Entrada para `full_import`/`materialize_only`. |
+| `import.dataset` | string opcional | vazio | Processa apenas um dataset. |
+| `import.loadBatchSize` | integer | `500` | Batch de carga. |
+| `import.materializeBatchSize` | integer | `50000` | Batch de materialização. |
+| `import.verboseProgress` | boolean | `false` | Exibe progresso detalhado do Loader. |
+| `webhook.enabled` | boolean | `false` | Habilita webhook. |
+| `webhook.timeoutMs` | integer | `10000` | Timeout do POST do webhook. |
+
+## Chaves de segredos
+
+Use `secrets keys`:
 
 ```bash
-cnpj-db-runner print-config
+npm run cli -- secrets keys
 ```
 
-Esse comando mostra a configuração final carregada, mesclando:
+| Chave | Env equivalente | Descrição |
+| --- | --- | --- |
+| `postgresUrl` | `POSTGRES_URL` | URL do PostgreSQL. |
+| `webhookUrl` | `WEBHOOK_URL` | URL do receptor de webhook. |
+| `webhookSecret` | `WEBHOOK_SECRET` | Chave para assinatura HMAC. |
+| `federalRevenueShareToken` | `FEDERAL_REVENUE_SHARE_TOKEN` | Token de compartilhamento da Receita, se usado. |
 
-```txt
-valores padrão + config.json + secrets.json + env
-```
-
-Segredos aparecem mascarados.
-
-## Alterar configurações pelo CLI
-
-Exemplos:
-
-```bash
-cnpj-db-runner config set pipelineMode full_sync
-cnpj-db-runner config set syncStrategy on_new_reference
-cnpj-db-runner config set schedule.cron "0 3,9,15,21 * * *"
-cnpj-db-runner config set schedule.runOnStart false
-cnpj-db-runner config set federalRevenue.outputDir /data/federal-revenue
-cnpj-db-runner config set federalRevenue.retries 3
-cnpj-db-runner config set federalRevenue.referenceMode latest
-```
-
-No Docker:
-
-```bash
-docker compose run --rm cnpj-db-runner config set schedule.cron "0 3,9,15,21 * * *"
-```
-
-Depois disso, a configuração fica salva em `config.json`.
-
-## Alterar segredos pelo CLI
-
-Você pode usar `.env` ou `secrets.json`. Se usar `secrets.json`:
-
-```bash
-cnpj-db-runner secrets set postgresUrl "postgres://postgres:postgres@postgres:5432/cnpj"
-cnpj-db-runner secrets set webhookUrl "https://example.com/webhooks/cnpj-db-runner"
-cnpj-db-runner secrets set webhookSecret "change-me"
-cnpj-db-runner secrets set federalRevenueShareToken "token"
-```
-
-No Docker:
-
-```bash
-docker compose run --rm cnpj-db-runner secrets set postgresUrl "postgres://postgres:postgres@postgres:5432/cnpj"
-```
-
-O arquivo `secrets.json` é salvo com permissão `0600` quando o sistema operacional permitir.
-
-## Ordem de prioridade
-
-Quando a mesma configuração existir em mais de um lugar, a prioridade é:
-
-```txt
-.env > secrets.json > config.json > padrão interno
-```
-
-Para segredos:
-
-```txt
-POSTGRES_URL > secrets.postgresUrl
-WEBHOOK_URL > secrets.webhookUrl
-WEBHOOK_SECRET > secrets.webhookSecret
-FEDERAL_REVENUE_SHARE_TOKEN > secrets.federalRevenueShareToken
-```
-
-## Chaves do config.json
-
-Para listar todas as chaves aceitas:
-
-```bash
-cnpj-db-runner config keys
-```
-
-Principais chaves:
-
-```txt
-pipelineMode
-syncStrategy
-dryRun
-timezone
-schedule.enabled
-schedule.cron
-schedule.runOnStart
-checkBeforePipeline
-stateDir
-loader.bin
-loader.forwardOutput
-loader.commandTimeoutMs
-federalRevenue.referenceMode
-federalRevenue.reference
-federalRevenue.outputDir
-federalRevenue.retries
-federalRevenue.overwrite
-federalRevenue.forceLock
-federalRevenue.baseUrl
-import.inputDir
-import.dataset
-import.loadBatchSize
-import.materializeBatchSize
-import.verboseProgress
-webhook.enabled
-webhook.timeoutMs
-```
-
-## Chaves do secrets.json
-
-```bash
-cnpj-db-runner secrets keys
-```
-
-Chaves aceitas:
-
-```txt
-postgresUrl
-webhookUrl
-webhookSecret
-federalRevenueShareToken
-```
-
-## Configuração padrão gerada
+## Configuração padrão
 
 ```json
 {
@@ -232,7 +168,7 @@ federalRevenueShareToken
     "runOnStart": false
   },
   "checkBeforePipeline": true,
-  "stateDir": "/home/runner/.cnpj-db-runner",
+  "stateDir": "~/.cnpj-db-runner",
   "loader": {
     "bin": "cnpj-db-loader",
     "forwardOutput": false,
@@ -257,17 +193,44 @@ federalRevenueShareToken
 }
 ```
 
-## Usar outro diretório de configuração
+## Exemplos práticos
 
-Se quiser mudar o diretório padrão:
+Executar sempre no agendamento:
 
-```env
-CNPJ_DB_RUNNER_HOME=/caminho/para/.cnpj-db-runner
+```bash
+npm run cli -- config set syncStrategy always
 ```
 
-Também é possível apontar arquivos específicos:
+Executar só quando detectar nova referência:
 
-```env
-CNPJ_DB_RUNNER_CONFIG_FILE=/caminho/config.json
-CNPJ_DB_RUNNER_SECRETS_FILE=/caminho/secrets.json
+```bash
+npm run cli -- config set syncStrategy on_new_reference
+```
+
+Configurar referência explícita:
+
+```bash
+npm run cli -- config set federalRevenue.referenceMode explicit
+npm run cli -- config set federalRevenue.reference 2026-05
+```
+
+Voltar para última referência publicada:
+
+```bash
+npm run cli -- config set federalRevenue.referenceMode latest
+npm run cli -- config unset federalRevenue.reference
+```
+
+Configurar agendamento:
+
+```bash
+npm run cli -- config set schedule.cron "0 2 * * *"
+```
+
+Ativar webhook:
+
+```bash
+npm run cli -- config set webhook.enabled true
+npm run cli -- secrets set webhookUrl "https://api.exemplo.com/webhooks/cnpj-db-runner"
+npm run cli -- secrets set webhookSecret "uma-chave-secreta"
 ```

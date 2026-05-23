@@ -1,31 +1,29 @@
 # CNPJ DB Runner
 
-Executor Docker-first para o **CNPJ DB Loader**.
+Executor e orquestrador **Docker-first** para o [`@danielarndt0/cnpj-db-loader`](https://www.npmjs.com/package/@danielarndt0/cnpj-db-loader).
 
-O Runner não substitui o Loader. Ele é uma camada de orquestração responsável por agendar execuções, montar comandos, chamar o binário `cnpj-db-loader`, capturar `stdout`/`stderr`, gerar logs JSON estruturados e, opcionalmente, enviar webhooks.
+O Runner não reimplementa a lógica do Loader. Ele agenda execuções, monta os comandos do `cnpj-db-loader`, captura `stdout`/`stderr`, registra logs JSON estruturados, mantém estado local e pode enviar webhooks para outros sistemas.
 
-## Objetivo
+## Para que serve
 
-O **CNPJ DB Runner** existe para automatizar a execução do **CNPJ DB Loader** em ambientes contínuos, principalmente Docker.
+Use o CNPJ DB Runner quando você quiser deixar o processo do CNPJ DB Loader rodando como serviço contínuo, principalmente em Docker.
 
-Responsabilidade do Runner:
+Responsabilidades do Runner:
 
-- agendar verificações;
 - executar o Loader por CLI;
-- controlar execução única ou agendada;
-- evitar execuções concorrentes;
-- registrar logs estruturados;
-- manter estado local;
-- enviar webhook opcional.
+- rodar uma vez ou por agenda cron;
+- evitar execução concorrente no nível do Runner;
+- manter estado da última referência consultada/processada;
+- gerar logs estruturados em `stdout`;
+- enviar webhook opcional;
+- centralizar configuração operacional em `config.json`.
 
-Responsabilidade do Loader:
+Responsabilidades do Loader:
 
 - consultar a Receita Federal;
-- baixar arquivos ZIP;
-- extrair arquivos;
-- validar estrutura;
-- sanitizar dados;
-- importar no PostgreSQL;
+- baixar ZIPs;
+- extrair, validar e sanitizar arquivos;
+- importar dados no PostgreSQL;
 - materializar tabelas finais.
 
 ## Requisitos
@@ -33,9 +31,9 @@ Responsabilidade do Loader:
 - Node.js `>=20`
 - npm
 - PostgreSQL acessível pelo Loader
-- Docker e Docker Compose, se for executar em container
+- Docker e Docker Compose para execução em container
 
-O Runner utiliza o pacote público:
+O Loader é instalado como dependência npm pública:
 
 ```txt
 @danielarndt0/cnpj-db-loader
@@ -47,16 +45,10 @@ O Runner utiliza o pacote público:
 npm install
 ```
 
-Validar ambiente de desenvolvimento:
+Validar o projeto:
 
 ```bash
 npm run check
-```
-
-Buildar:
-
-```bash
-npm run build
 ```
 
 Verificar se o Loader está disponível:
@@ -67,7 +59,7 @@ npm run loader:version
 
 ## Uso local da CLI
 
-Durante o desenvolvimento, use:
+Durante o desenvolvimento:
 
 ```bash
 npm run cli -- <command>
@@ -83,52 +75,47 @@ npm run cli -- print-config
 npm run cli -- once
 ```
 
-Após o build, a execução equivalente é:
+Após build:
 
 ```bash
+npm run build
 node dist/index.js <command>
 ```
 
-Exemplo:
+Se instalado como binário:
 
 ```bash
-node dist/index.js doctor
+cnpj-db-runner <command>
+cdr <command>
 ```
 
 ## Início rápido
 
-### 1. Criar configuração inicial
+### 1. Criar arquivos iniciais
 
 ```bash
 npm run cli -- init
 ```
 
-Esse comando cria a estrutura local do Runner em:
+Isso cria:
 
 ```txt
-~/.cnpj-db-runner
+~/.cnpj-db-runner/config.json
+~/.cnpj-db-runner/secrets.json
 ```
 
-Arquivos principais:
+### 2. Configurar PostgreSQL
 
-```txt
-~/.cnpj-db-runner/config.json   configuração operacional
-~/.cnpj-db-runner/secrets.json  segredos opcionais
-~/.cnpj-db-runner/state.json    estado interno do Runner
-```
-
-### 2. Configurar conexão com PostgreSQL
-
-Você pode configurar a URL do banco por variável de ambiente:
-
-```env
-POSTGRES_URL=postgres://postgres:postgres@localhost:5432/cnpj
-```
-
-Ou salvar no arquivo de segredos do Runner:
+Via `secrets.json`:
 
 ```bash
 npm run cli -- secrets set postgresUrl "postgres://postgres:postgres@localhost:5432/cnpj"
+```
+
+Ou via `.env`:
+
+```env
+POSTGRES_URL=postgres://postgres:postgres@localhost:5432/cnpj
 ```
 
 ### 3. Conferir configuração final
@@ -137,151 +124,79 @@ npm run cli -- secrets set postgresUrl "postgres://postgres:postgres@localhost:5
 npm run cli -- print-config
 ```
 
-Esse comando mostra a configuração final com dados sensíveis mascarados.
-
-### 4. Executar uma rodada manual
+### 4. Rodar uma execução manual
 
 ```bash
 npm run cli -- once
 ```
 
-### 5. Executar em modo agendado
+### 5. Rodar em modo contínuo
 
 ```bash
 npm run cli -- schedule
 ```
 
-Ou, após build:
+Sem argumentos, o Runner também inicia em modo `schedule`:
 
 ```bash
-npm start
+npm run cli
 ```
 
-## Comandos estáveis
+## Docker
 
-### `init`
+Crie um `.env.docker` com os segredos/runtime necessários:
 
-Cria os arquivos iniciais de configuração do Runner.
+```env
+NODE_ENV=production
+LOG_LEVEL=info
+LOADER_BIN=cnpj-db-loader
+POSTGRES_URL=postgres://postgres:postgres@postgres:5432/cnpj
+WEBHOOK_URL=
+WEBHOOK_SECRET=
+FEDERAL_REVENUE_SHARE_TOKEN=
+```
+
+Subir:
 
 ```bash
-npm run cli -- init
+docker compose up -d --build
 ```
 
-### `schedule`
-
-Executa o Runner em modo contínuo, respeitando o cron configurado.
+Criar configuração no volume Docker:
 
 ```bash
-npm run cli -- schedule
+docker compose run --rm cnpj-db-runner init
 ```
 
-Esse é o comando padrão usado no Docker.
-
-### `once`
-
-Executa uma única rodada do Runner e encerra o processo.
+Rodar uma execução manual:
 
 ```bash
-npm run cli -- once
+docker compose run --rm cnpj-db-runner once
 ```
 
-Útil para testes locais, execução manual ou troubleshooting.
-
-### `doctor`
-
-Valida o ambiente do Runner.
+Ver logs:
 
 ```bash
-npm run cli -- doctor
+docker compose logs -f cnpj-db-runner
 ```
 
-Esse comando deve verificar configuração, diretórios, secrets e disponibilidade do Loader.
+## Comandos principais
 
-### `print-config`
-
-Mostra a configuração final carregada pelo Runner, com dados sensíveis mascarados.
-
-```bash
-npm run cli -- print-config
-```
-
-### `config path`
-
-Mostra o caminho do arquivo de configuração operacional.
-
-```bash
-npm run cli -- config path
-```
-
-### `config show`
-
-Mostra o conteúdo atual do `config.json`.
-
-```bash
-npm run cli -- config show
-```
-
-### `config set`
-
-Altera uma configuração operacional persistida.
-
-```bash
-npm run cli -- config set schedule.cron "0 3,9,15,21 * * *"
-npm run cli -- config set pipelineMode full_sync
-npm run cli -- config set syncStrategy on_new_reference
-```
-
-### `secrets path`
-
-Mostra o caminho do arquivo de segredos.
-
-```bash
-npm run cli -- secrets path
-```
-
-### `secrets set`
-
-Salva um segredo no `secrets.json`.
-
-```bash
-npm run cli -- secrets set postgresUrl "postgres://postgres:postgres@localhost:5432/cnpj"
-npm run cli -- secrets set webhookUrl "https://api.exemplo.com/webhooks/cnpj-db-runner"
-npm run cli -- secrets set webhookSecret "uma-chave-secreta"
-```
-
-## Scripts npm
-
-| Script | Descrição |
+| Comando | Descrição |
 | --- | --- |
-| `npm run cli -- <command>` | Executa a CLI local em TypeScript. |
-| `npm run dev` | Executa `src/index.ts` diretamente. |
-| `npm run build` | Compila o projeto TypeScript para `dist`. |
-| `npm start` | Executa `node dist/index.js`. |
-| `npm run once` | Executa uma rodada única. |
-| `npm run doctor` | Executa o doctor do Runner. |
-| `npm run print-config` | Imprime a configuração final. |
-| `npm run typecheck` | Executa validação TypeScript. |
-| `npm run lint` | Executa ESLint. |
-| `npm test` | Executa testes com Vitest. |
-| `npm run check` | Executa typecheck, lint e build. |
-| `npm run format` | Formata arquivos com Prettier. |
-| `npm run format:check` | Verifica formatação. |
-| `npm run loader:version` | Mostra a versão do CNPJ DB Loader. |
-| `npm run loader:doctor` | Executa diretamente o doctor do Loader. |
+| `schedule` | Inicia o Runner em modo contínuo usando o cron configurado. |
+| `once` | Executa uma rodada manual e encerra. |
+| `doctor` | Executa validação básica usando o `doctor` do Loader. |
+| `print-config` | Mostra a configuração final com segredos mascarados. |
+| `init` | Cria `config.json` e `secrets.json`. |
+| `config ...` | Gerencia configurações operacionais. |
+| `secrets ...` | Gerencia segredos opcionais. |
+
+Veja a documentação completa de comandos em [`docs/commands.md`](docs/commands.md).
 
 ## Configuração
 
-O Runner usa três fontes de configuração:
-
-```txt
-1. config.json
-2. secrets.json
-3. variáveis de ambiente
-```
-
-### Configuração operacional
-
-Fica em:
+A configuração operacional deve ficar em:
 
 ```txt
 ~/.cnpj-db-runner/config.json
@@ -293,303 +208,64 @@ No Docker:
 /home/runner/.cnpj-db-runner/config.json
 ```
 
-Esse arquivo deve guardar opções como:
-
-- cron;
-- timezone;
-- modo de pipeline;
-- estratégia de sincronização;
-- diretórios de dados;
-- retries;
-- flags operacionais.
-
-### Segredos
-
-Ficam em:
+Segredos podem ficar em `.env`, `.env.docker` ou:
 
 ```txt
 ~/.cnpj-db-runner/secrets.json
 ```
 
-Ou podem ser enviados via variáveis de ambiente.
+O `.env` deve ser pequeno. Agenda, pipeline, retries, diretórios e comportamento do Runner devem ficar no `config.json`.
 
-Use segredos para:
+## Documentação
 
-- `POSTGRES_URL`;
-- `WEBHOOK_URL`;
-- `WEBHOOK_SECRET`;
-- `FEDERAL_REVENUE_SHARE_TOKEN`.
-
-### `.env` mínimo
-
-Para execução local:
-
-```env
-NODE_ENV=development
-LOG_LEVEL=info
-LOADER_BIN=cnpj-db-loader
-
-POSTGRES_URL=postgres://postgres:postgres@localhost:5432/cnpj
-WEBHOOK_URL=
-WEBHOOK_SECRET=
-FEDERAL_REVENUE_SHARE_TOKEN=
-```
-
-O `.env` não deve carregar toda a configuração operacional do Runner. Agenda, pipeline, retries e diretórios devem ficar no `config.json`.
-
-## Docker
-
-### `.env.docker`
-
-Exemplo:
-
-```env
-NODE_ENV=production
-LOG_LEVEL=info
-LOADER_BIN=cnpj-db-loader
-
-POSTGRES_URL=postgres://postgres:postgres@postgres:5432/cnpj
-WEBHOOK_URL=
-WEBHOOK_SECRET=
-FEDERAL_REVENUE_SHARE_TOKEN=
-```
-
-### `docker-compose.yml`
-
-```yaml
-services:
-  cnpj-db-runner:
-    build:
-      context: .
-      dockerfile: Dockerfile
-
-    image: cnpj-db-runner:latest
-    container_name: cnpj-db-runner
-
-    restart: unless-stopped
-
-    env_file:
-      - .env.docker
-
-    volumes:
-      - ./data/federal-revenue:/data/federal-revenue
-      - ./data/runner:/home/runner/.cnpj-db-runner
-
-    command: ["schedule"]
-```
-
-### Subir com Docker Compose
-
-```bash
-docker compose up -d --build
-```
-
-### Criar configuração inicial no volume Docker
-
-```bash
-docker compose run --rm cnpj-db-runner init
-```
-
-### Executar uma rodada manual no Docker
-
-```bash
-docker compose run --rm cnpj-db-runner once
-```
-
-### Ver logs
-
-```bash
-docker compose logs -f cnpj-db-runner
-```
-
-## Modos de pipeline
-
-| Mode | Descrição |
+| Documento | Conteúdo |
 | --- | --- |
-| `check_only` | Executa apenas `federal-revenue check`. |
-| `download_only` | Executa download da referência. |
-| `download_extract` | Executa download e extração. |
-| `download_extract_validate` | Executa download, extração e validação. |
-| `download_extract_validate_sanitize` | Executa download, extração, validação e sanitização. |
-| `load_only` | Executa preparação e `import load`. |
-| `materialize_only` | Executa `import materialize` a partir de uma pasta já sanitizada. |
-| `full_import` | Executa `import` a partir de uma pasta já sanitizada. |
-| `full_sync` | Executa `federal-revenue sync`. Recomendado para produção. |
+| [`docs/getting-started.md`](docs/getting-started.md) | Começo rápido local e Docker. |
+| [`docs/commands.md`](docs/commands.md) | Todos os comandos, flags e exemplos. |
+| [`docs/workflows.md`](docs/workflows.md) | Fluxos recomendados de uso e operação. |
+| [`docs/configuration.md`](docs/configuration.md) | Arquivos, chaves, precedência e exemplos de configuração. |
+| [`docs/pipelines.md`](docs/pipelines.md) | Modos de pipeline e quando usar cada um. |
+| [`docs/loader-integration.md`](docs/loader-integration.md) | Como o Runner monta comandos do CNPJ DB Loader. |
+| [`docs/docker.md`](docs/docker.md) | Dockerfile, Compose, volumes e publicação da imagem. |
+| [`docs/events-and-webhooks.md`](docs/events-and-webhooks.md) | Eventos, logs, payloads e assinatura de webhook. |
+| [`docs/modules.md`](docs/modules.md) | Visão dos módulos internos do projeto. |
+| [`docs/development.md`](docs/development.md) | Scripts, CI, release e desenvolvimento. |
 
-Configurar modo principal:
+## Scripts npm
 
-```bash
-npm run cli -- config set pipelineMode full_sync
-```
-
-## Estratégias de sincronização
-
-### `on_new_reference`
-
-Executa o pipeline somente quando houver nova referência detectada.
-
-```bash
-npm run cli -- config set syncStrategy on_new_reference
-```
-
-### `always`
-
-Executa o pipeline em todo agendamento, mesmo que a referência já tenha sido processada.
-
-```bash
-npm run cli -- config set syncStrategy always
-```
-
-## Configuração de agenda
-
-Exemplo para executar quatro vezes ao dia:
-
-```bash
-npm run cli -- config set schedule.cron "0 3,9,15,21 * * *"
-```
-
-Timezone:
-
-```bash
-npm run cli -- config set schedule.timezone "America/Sao_Paulo"
-```
-
-## Referência da Receita Federal
-
-### Última referência disponível
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode latest
-```
-
-### Mês atual
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode current
-```
-
-### Referência explícita
-
-```bash
-npm run cli -- config set federalRevenue.referenceMode explicit
-npm run cli -- config set federalRevenue.reference 2026-05
-```
-
-## Webhooks
-
-O webhook é opcional.
-
-Ele permite que o Runner avise outro sistema quando eventos importantes acontecerem, como:
-
-- pipeline concluído;
-- pipeline com falha;
-- nova referência encontrada;
-- comando do Loader com erro.
-
-Exemplo de configuração:
-
-```bash
-npm run cli -- config set webhook.enabled true
-npm run cli -- secrets set webhookUrl "https://api.exemplo.com/internal/webhooks/cnpj-db-runner"
-npm run cli -- secrets set webhookSecret "uma-chave-secreta"
-```
-
-O `webhookSecret` é usado para assinar o payload. Ele não criptografa o conteúdo; ele permite que a API receptora valide origem e integridade.
-
-## Logs
-
-Os logs são emitidos em JSON por linha no `stdout`.
-
-Exemplo:
-
-```json
-{
-  "timestamp": "2026-05-23T18:30:00.000Z",
-  "level": "info",
-  "service": "cnpj-db-runner",
-  "event": "pipeline_started",
-  "jobId": "job_20260523_183000",
-  "message": "Pipeline iniciado."
-}
-```
-
-Campos sensíveis são mascarados:
-
-- `POSTGRES_URL`;
-- `WEBHOOK_SECRET`;
-- `FEDERAL_REVENUE_SHARE_TOKEN`.
+| Script | Descrição |
+| --- | --- |
+| `npm run cli -- <command>` | Executa a CLI local em TypeScript. |
+| `npm run build` | Compila TypeScript para `dist`. |
+| `npm start` | Executa `node dist/index.js`. |
+| `npm run once` | Executa uma rodada única. |
+| `npm run doctor` | Executa o doctor do Runner. |
+| `npm run print-config` | Imprime a configuração final. |
+| `npm run typecheck` | Validação TypeScript. |
+| `npm run lint` | ESLint. |
+| `npm test` | Testes com Vitest. |
+| `npm run check` | Executa `typecheck`, `lint` e `build`. |
+| `npm run format` | Formata com Prettier. |
+| `npm run loader:version` | Mostra versão do CNPJ DB Loader. |
+| `npm run loader:doctor` | Executa diretamente `cnpj-db-loader doctor`. |
 
 ## Publicação Docker
 
-A imagem é publicada no GitHub Container Registry quando uma tag semântica é enviada:
+A imagem é publicada no GitHub Container Registry quando uma tag `v*.*.*` é enviada.
+
+Exemplo:
 
 ```bash
 git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Imagem:
+Imagem esperada:
 
 ```txt
 ghcr.io/ndt-digital/cnpj-db-runner
 ```
 
-Tags geradas:
+## Licença
 
-```txt
-v1.0.0
-latest
-```
-
-## Solução de problemas
-
-### `cnpj-db-loader` não encontrado
-
-Verifique se as dependências foram instaladas:
-
-```bash
-npm install
-```
-
-Teste:
-
-```bash
-npm run loader:version
-```
-
-### Erro no banco de dados
-
-Confirme a variável:
-
-```env
-POSTGRES_URL=postgres://postgres:postgres@localhost:5432/cnpj
-```
-
-No Docker, o host normalmente deve ser o nome do service do PostgreSQL, por exemplo:
-
-```env
-POSTGRES_URL=postgres://postgres:postgres@postgres:5432/cnpj
-```
-
-### Configuração não está sendo persistida no Docker
-
-Confirme o volume:
-
-```yaml
-volumes:
-  - ./data/runner:/home/runner/.cnpj-db-runner
-```
-
-### Preciso recriar a configuração
-
-Local:
-
-```bash
-npm run cli -- init
-```
-
-Docker:
-
-```bash
-docker compose run --rm cnpj-db-runner init
-```
+MIT
