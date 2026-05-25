@@ -12,6 +12,7 @@
 | `npm test`                 | Executa Vitest.                  |
 | `npm run check`            | Executa typecheck, lint e build. |
 | `npm run format`           | Formata com Prettier.            |
+| `npm run cli -- --version` | Mostra a versão do Runner.       |
 | `npm run loader:version`   | Mostra a versão do Loader.       |
 | `npm run loader:doctor`    | Executa doctor do Loader.        |
 

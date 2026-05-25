@@ -18,6 +18,7 @@ Verificar o CNPJ DB Loader instalado pelo Runner:
 
 ```bash
 npm run loader:version
+npm run cli -- --version
 ```
 
 ## 2. Criar arquivos de configuração

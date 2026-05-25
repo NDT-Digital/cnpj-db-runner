@@ -45,12 +45,7 @@ Nesse caso, ajuste também o `scope` do workflow `release-github-package.yml`.
     "cnpj-db-runner": "./dist/index.js",
     "cdr": "./dist/index.js"
   },
-  "files": [
-    "dist",
-    "README.md",
-    "LICENSE",
-    "docs"
-  ],
+  "files": ["dist", "README.md", "LICENSE", "docs"],
   "engines": {
     "node": ">=20"
   },

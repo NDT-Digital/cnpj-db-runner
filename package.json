@@ -1,6 +1,6 @@
 {
   "name": "@ndt-digital/cnpj-db-runner",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "description": "Agendador e orquestrador Docker-first para execuções do CNPJ DB Loader.",
   "type": "module",
   "main": "./dist/index.js",

@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 import "dotenv/config";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { loadConfig } from "./config/env.js";
 import { logFormatSchema, pipelineModeSchema } from "./config/schema.js";
@@ -24,6 +27,21 @@ import { RunnerScheduler } from "./scheduler/scheduler.js";
 import { createJobId, createRunId } from "./utils/ids.js";
 import { sanitizeConfigForOutput } from "./utils/mask.js";
 import type { LogFormat, PipelineMode, RunnerConfig } from "./config/types.js";
+
+interface PackageMetadata {
+  version: string;
+}
+
+function getPackageVersion(): string {
+  const currentDir = dirname(fileURLToPath(import.meta.url));
+  const packageJsonPath = resolve(currentDir, "../package.json");
+
+  const packageJson = JSON.parse(
+    readFileSync(packageJsonPath, "utf-8"),
+  ) as PackageMetadata;
+
+  return packageJson.version;
+}
 
 interface LogFormatOption {
   logFormat?: string;
@@ -174,12 +192,27 @@ function parsePipelineModeOption(value: string): PipelineMode {
 function buildProgram(): Command {
   const program = new Command();
 
+  const packageVersion = getPackageVersion();
+
   program
     .name("cnpj-db-runner")
     .description(
       "Agendador e orquestrador Docker-first para execuções do CNPJ DB Loader.",
     )
+    .version(
+      packageVersion,
+      "-v, --version",
+      "Mostra a versão do CNPJ DB Runner.",
+    )
     .showHelpAfterError();
+
+  program
+    .command("version")
+    .alias("v")
+    .description("Mostra a versão do CNPJ DB Runner.")
+    .action(() => {
+      process.stdout.write(`${packageVersion}\n`);
+    });
 
   program
     .command("schedule")

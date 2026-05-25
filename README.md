@@ -126,6 +126,7 @@ docker compose run --rm cnpj-db-runner once --pipeline-mode check_only --log-for
 | `npm run lint`             | Executa ESLint.                         |
 | `npm test`                 | Executa testes com Vitest.              |
 | `npm run check`            | Executa typecheck, lint e build.        |
+| `npm run cli -- --version` | Mostra a versão do CNPJ DB Runner.      |
 | `npm run loader:version`   | Mostra a versão do CNPJ DB Loader.      |
 | `npm run loader:doctor`    | Executa diretamente o doctor do Loader. |
 

@@ -18,6 +18,8 @@ cdr <command>
 
 | Comando                     | Descrição                                                |
 | --------------------------- | -------------------------------------------------------- |
+| `version` / `v`             | Mostra a versão atual do CNPJ DB Runner.                 |
+| `--version` / `-v`          | Mostra a versão atual do CNPJ DB Runner.                 |
 | `init`                      | Cria `config.json` e `secrets.json`.                     |
 | `schedule`                  | Inicia o Runner contínuo com cron configurado.           |
 | `once`                      | Executa uma rodada manual e encerra.                     |
@@ -35,6 +37,24 @@ cdr <command>
 | `secrets keys`              | Lista chaves de segredo aceitas.                         |
 | `secrets set <key> <value>` | Persiste um segredo.                                     |
 | `secrets unset <key>`       | Remove um segredo.                                       |
+
+## `version`
+
+Mostra a versão atual do CNPJ DB Runner, refletindo a versão definida no `package.json`.
+
+```bash
+npm run cli -- version
+npm run cli -- v
+npm run cli -- --version
+npm run cli -- -v
+```
+
+Após build ou instalação global:
+
+```bash
+cnpj-db-runner --version
+cdr --version
+```
 
 ## `once`
 
